@@ -15,6 +15,8 @@ walking cost plus the negated linking dual), `pair_reward[i]` (`ρ = π - α - �
 and `drops_at[v]` index them. `max_reward[p]`: the rider's best `ρ`; `last_useful[p]`: the latest
 drop-off deadline of its pairs; `horizon`: the largest of those.
 """
+export DARPDuals, darp_column_reduced_cost
+
 struct DARPPricingData
     scenario::Int
     n_vertices::Int

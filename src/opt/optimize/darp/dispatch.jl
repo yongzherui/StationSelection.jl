@@ -133,7 +133,12 @@ end
 
 function cg_extra_metadata(build_result::BuildResult, mapping::DARPRouteMap, m::JuMP.Model)
     rec = mapping.cg
+    # the LP's station values (read before integer recovery replaces the model): station id => y, y > 0 only
+    y = m[:y]
+    lp_y = has_values(m) ? Dict(mapping.array_idx_to_station_id[j] => value(y[j]) for j in eachindex(y) if value(y[j]) > 1e-9) :
+        Dict{Int, Float64}()
     return Dict{String, Any}(
+        "darp_lp_station_values" => lp_y,
         "cg_lp_lower_bound" => rec.lagrangian_bound,
         "darp_seed_columns" => rec.seed_columns,
         "darp_beam_rounds" => rec.beam_rounds,
