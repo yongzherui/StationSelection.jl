@@ -1,3 +1,5 @@
+export DARPDuals, darp_column_reduced_cost
+
 """
 The real-valued instance of one scenario that the door-to-door-only search, exact re-timing and
 the greedy seeds read (ported from DARPVCC.jl's `ContinuousPricingData`, 2026-12-01). No time
@@ -15,8 +17,6 @@ walking cost plus the negated linking dual), `pair_reward[i]` (`ρ = π - α - �
 and `drops_at[v]` index them. `max_reward[p]`: the rider's best `ρ`; `last_useful[p]`: the latest
 drop-off deadline of its pairs; `horizon`: the largest of those.
 """
-export DARPDuals, darp_column_reduced_cost
-
 struct DARPPricingData
     scenario::Int
     n_vertices::Int
