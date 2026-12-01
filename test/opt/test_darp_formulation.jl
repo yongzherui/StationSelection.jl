@@ -1,0 +1,200 @@
+# DARPFormulation (2026-12-01): station location with the offline DARP as second stage, priced by the door-to-door-only
+# label ported from DARPVCC.jl. Every check is against brute force: the exhaustive route enumeration and, for the integer
+# optimum, every station set of size k.
+using Random
+
+"""All `k`-subsets of `xs` (the lab's selection env has no Combinatorics)."""
+darp_subsets(xs, k) = k == 0 ? [eltype(xs)[]] : length(xs) < k ? Vector{eltype(xs)}[] :
+    vcat([vcat([xs[1]], s) for s in darp_subsets(xs[2:end], k - 1)], darp_subsets(xs[2:end], k))
+
+"""
+A tiny instance: a 2 x 4 grid of candidate stations 300 m apart (walking 214 s to a neighbour, within the 300 s
+limit; 303 s diagonally, not), a depot station 100 off the grid that is NOT a candidate, drive at 5 m/s on the
+Manhattan metric (60 s per edge, shortest paths), `n_scen` 10-minute scenarios of `n_riders` requests each.
+"""
+function darp_test_data(; n_scen::Int=3, n_riders::Int=3, seed::Int=7)
+    rng = MersenneTwister(seed)
+    xy = Dict{Int, Tuple{Float64, Float64}}()
+    for i in 1:2, j in 1:4
+        xy[10 * i + j] = (300.0 * (j - 1), 300.0 * (i - 1))
+    end
+    xy[100] = (-450.0, 150.0)
+    ids = sort(collect(keys(xy)))
+    stations = DataFrame(id=ids, lon=[113.0 + xy[s][1] / 1e5 for s in ids], lat=[27.8 + xy[s][2] / 1e5 for s in ids],
+                         candidate=[s != 100 for s in ids])
+    walk = Dict{Tuple{Int, Int}, Float64}()
+    drive = Dict{Tuple{Int, Int}, Float64}()
+    for a in ids, b in ids
+        dx, dy = xy[a][1] - xy[b][1], xy[a][2] - xy[b][2]
+        walk[(a, b)] = sqrt(dx^2 + dy^2) / 1.4
+        drive[(a, b)] = (abs(dx) + abs(dy)) / 5.0
+    end
+    grid = [s for s in ids if s != 100]
+    t0 = DateTime(2025, 1, 6, 8, 0, 0)
+    reqs = DataFrame(id=Int[], origin_station_id=Int[], destination_station_id=Int[], request_time=DateTime[], pax=Int[])
+    scenarios = Tuple{String, String}[]
+    rid = 0
+    for s in 1:n_scen
+        start = t0 + Minute(10 * (s - 1))
+        push!(scenarios, (Dates.format(start, "yyyy-mm-dd HH:MM:SS"),
+                          Dates.format(start + Second(599), "yyyy-mm-dd HH:MM:SS")))
+        for _ in 1:n_riders
+            o = rand(rng, grid)
+            d = rand(rng, setdiff(grid, [o]))
+            rid += 1
+            push!(reqs, (rid, o, d, start + Second(rand(rng, 0:240)), rand(rng, 1:2)))
+        end
+    end
+    return create_station_selection_data(stations, reqs, walk; routing_costs=drive, scenarios=scenarios)
+end
+
+const DARP_TEST_FORM = DARPFormulation(drive_time_weight=1.0, walk_cost_weight=0.01, rejection_penalty=1.0e4,
+                                       n_vehicles=2, start_station_id=100, pickup_deadline_s=600.0)
+darp_test_problem(data, k) = StationSelectionProblem(data, k; walking_limit_s=300.0, door_to_door_limit_ratio=2.0)
+darp_cg(; recover=false, kw...) = CGSolver(; recover_integer_solution=recover, pricing_time_limit_sec=60.0,
+                                           certifying_pricing_time_limit_sec=600.0, kw...)
+
+"""The DirectMIP model of `problem`, relaxed to its LP, solved: the LP optimum over the full enumerated universe."""
+function darp_enumerated_lp(problem)
+    b = StationSelection.build_model(problem, DARP_TEST_FORM, DirectMIPSolver())
+    relax_integrality(b.model)
+    set_silent(b.model)
+    optimize!(b.model)
+    @assert termination_status(b.model) == MOI.OPTIMAL
+    return objective_value(b.model)
+end
+
+@testset "DARPFormulation" begin
+    data = darp_test_data()
+    k = 4
+    problem = darp_test_problem(data, k)
+    mapping = create_darp_route_map(problem, DARP_TEST_FORM, data)
+    columns, stats = enumerate_darp_route_columns(problem, DARP_TEST_FORM, mapping; max_routes=10^7, time_limit_sec=600.0)
+
+    @testset "map: candidates, depot, release times, linking keys" begin
+        @test length(mapping.candidate_indices) == 8
+        @test !(mapping.start_station_idx in mapping.candidate_indices)
+        @test all(r.release_s >= 0 && r.release_s <= 240 for rs in mapping.riders for r in rs)
+        @test all(all(j in mapping.candidate_indices for j in vcat(r.access, r.egress)) for rs in mapping.riders for r in rs)
+        @test !stats["enumeration_truncated"]
+        @test length(columns) > 0
+        # every enumerated column passes the timing oracle on its own events and costs what its parts say
+        for c in columns
+            ctx = StationSelection.DARPRouteContext(problem, DARP_TEST_FORM, mapping; scenario=c.scenario)
+            t = Float64[]
+            @test StationSelection._darp_schedule_earliest!(t, [e.station_idx for e in c.events], [e.rider for e in c.events],
+                [e.kind === :pickup for e in c.events], mapping.riders[c.scenario], ctx)
+            @test c.cost ≈ c.drive_s + 0.01 * c.walk_s
+        end
+    end
+
+    @testset "pricer = enumeration under random duals (with linking duals)" begin
+        rng = MersenneTwister(11)
+        for s in eachindex(mapping.riders), trial in 1:25
+            nr = length(mapping.riders[s])
+            cov = [rand(rng) < 0.15 ? 0.0 : 400.0 * rand(rng) for _ in 1:nr]
+            μ = Dict{Tuple{Int, Int}, Float64}()
+            for r in 1:nr, j in mapping.link_stations[s][r]
+                rand(rng) < 0.4 && (μ[(r, j)] = -80.0 * rand(rng))
+            end
+            duals = DARPDuals(cov, μ, -60.0 * rand(rng))
+            truth = minimum((darp_column_reduced_cost(c, duals) for c in columns if c.scenario == s); init=Inf)
+            truth = min(truth, -duals.fleet)
+            res = price_darp_routes(problem, DARP_TEST_FORM, mapping, s, duals)
+            @test res.status === :optimal
+            @test res.statistics["certificate_ok"]
+            @test isapprox(res.reduced_cost, truth; atol=1e-6)
+            @test isapprox(res.reduced_cost_bound, truth; atol=1e-6)
+            for c in res.columns              # every returned column is a real one, with its reduced cost
+                @test darp_column_reduced_cost(c, duals) >= truth - 1e-6
+                @test any(e -> e.assignments == c.assignments && e.cost <= c.cost + 1e-6, columns)
+            end
+            beam = price_darp_routes(problem, DARP_TEST_FORM, mapping, s, duals;
+                                     settings=StationSelection.DARPPricingSettings(beam_width=4))
+            @test beam.reduced_cost >= truth - 1e-6
+        end
+    end
+
+    @testset "master reduced costs = darp_column_reduced_cost from extract_duals" begin
+        b = StationSelection.build_model(problem, DARP_TEST_FORM, darp_cg())
+        m = b.model
+        set_silent(m)
+        optimize!(m)
+        @test termination_status(m) == MOI.OPTIMAL
+        duals = StationSelection.extract_duals(b, b.mapping, m)
+        for (i, v) in enumerate(m[:darp_theta])
+            c = b.mapping.columns[m[:darp_theta_column][i]]
+            @test isapprox(reduced_cost(v), darp_column_reduced_cost(c, duals[c.scenario]); atol=1e-6)
+        end
+        @test b.mapping.cg.seed_columns > 0
+    end
+
+    @testset "column generation LP = enumerated LP (selection and fixed sets)" begin
+        lp = darp_enumerated_lp(problem)
+        res = run_opt(problem, DARP_TEST_FORM, darp_cg())
+        @test res.metadata["cg_converged"]
+        @test res.termination_status == SOLVE_OPTIMAL
+        @test isapprox(res.objective_value, lp; rtol=1e-7)
+        @test isapprox(res.metadata["cg_lp_lower_bound"], lp; rtol=1e-7)
+        # the same with beams off (exact pricing only)
+        res2 = run_opt(problem, DARP_TEST_FORM, darp_cg(pricing=CGPricingConfig(mode=:door_to_door_only, beam_widths=Int[])))
+        @test isapprox(res2.objective_value, lp; rtol=1e-7)
+        # fixed sets
+        cand = [mapping.array_idx_to_station_id[j] for j in mapping.candidate_indices]
+        for S in ([11, 12, 23, 24], [11, 14, 21, 24])
+            fixed = StationSelectionProblem(restrict_candidate_stations(data, S), length(S);
+                                            walking_limit_s=300.0, door_to_door_limit_ratio=2.0)
+            r = run_opt(fixed, DARP_TEST_FORM, darp_cg())
+            @test r.metadata["cg_converged"]
+            @test isapprox(r.objective_value, darp_enumerated_lp(fixed); rtol=1e-7)
+        end
+        @test length(cand) == 8
+    end
+
+    @testset "integer optimum = best fixed set; plans verify" begin
+        direct = run_opt(problem, DARP_TEST_FORM, DirectMIPSolver())
+        @test direct.termination_status == SOLVE_OPTIMAL
+        built = darp_selected_station_ids(direct)
+        @test length(built) == k
+        plan = darp_plan(direct)
+        @test verify_darp_plan(plan, problem, DARP_TEST_FORM, built; objective_value=direct.objective_value)
+        cand = [mapping.array_idx_to_station_id[j] for j in mapping.candidate_indices]
+        best = Inf
+        for S in darp_subsets(cand, k)
+            r = darp_station_set_recourse(problem, DARP_TEST_FORM, DirectMIPSolver(), S)
+            @test r.termination_status == SOLVE_OPTIMAL
+            best = min(best, r.objective_value)
+        end
+        @test isapprox(best, direct.objective_value; rtol=1e-9)
+        # column generation + integer recovery: a feasible plan between the LP bound and ... at least the optimum
+        cg = run_opt(problem, DARP_TEST_FORM, darp_cg(recover=true))
+        @test cg.objective_value >= direct.objective_value - 1e-6
+        @test cg.metadata["cg_lp_objective_value"] <= direct.objective_value + 1e-6
+        cg_built = darp_selected_station_ids(cg)
+        @test length(cg_built) == k
+        cg_plan = darp_plan(cg)
+        @test verify_darp_plan(cg_plan, problem, DARP_TEST_FORM, cg_built)
+        @test darp_plan_objective(cg_plan, problem, DARP_TEST_FORM) <= cg.objective_value + 1e-6
+        # the recourse of the optimal set by column generation equals its enumerated optimum
+        rec = darp_station_set_recourse(problem, DARP_TEST_FORM, darp_cg(recover=true), built)
+        rec_direct = darp_station_set_recourse(problem, DARP_TEST_FORM, DirectMIPSolver(), built)
+        @test rec.metadata["cg_converged"]
+        @test rec.objective_value >= rec_direct.objective_value - 1e-6
+        @test rec.metadata["cg_lp_objective_value"] <= rec_direct.objective_value + 1e-6
+        @test verify_darp_plan(darp_plan(rec), StationSelectionProblem(restrict_candidate_stations(data, built), k;
+            walking_limit_s=300.0, door_to_door_limit_ratio=2.0), DARP_TEST_FORM, built)
+    end
+
+    @testset "argument checks" begin
+        @test_throws ArgumentError CGPricingConfig(beam_widths=[4])                       # DARP-only setting
+        @test_throws ArgumentError CGPricingConfig(warm_start_mode=:door_to_door_only)
+        @test_throws ArgumentError StationSelection.build_model(problem, DARP_TEST_FORM, CGSolver(pricing=CGPricingConfig(mode=:exact)))
+        @test_throws ArgumentError StationSelection.build_model(
+            StationSelectionProblem(data, k; walking_limit_s=300.0), DARP_TEST_FORM, darp_cg())   # no door-to-door limit
+        joint = AggregateODRouteJointRoutingAssignmentFormulation(pickup_deadline_s=600.0)
+        @test_throws ArgumentError StationSelection.build_model(problem, joint,
+            CGSolver(pricing=CGPricingConfig(mode=:door_to_door_only)))
+        @test_throws ArgumentError DARPFormulation(drive_time_weight=1.0, walk_cost_weight=0.01, rejection_penalty=1.0,
+                                                   n_vehicles=0, start_station_id=100, pickup_deadline_s=600.0)
+    end
+end

@@ -79,6 +79,7 @@ const MOI = JuMP.MOI
         include("opt/test_joint_routing_assignment_two_tier_pricing.jl")
         include("opt/test_aggregate_od_route_base_cg.jl")
         include("opt/test_solve_status.jl")
+        include("opt/test_darp_formulation.jl")
     end
 
 end

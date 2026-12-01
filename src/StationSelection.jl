@@ -116,6 +116,8 @@ include("opt/formulations/aggregate_od_route/joint_routing_assignment/master.jl"
 include("opt/formulations/aggregate_od_route/joint_routing_assignment/benders_subproblem.jl")
 include("opt/formulations/aggregate_od_route/joint_routing_assignment/unions.jl")
 include("opt/formulations/aggregate_od_route/feasibility.jl")
+# DARPFormulation: station location with the offline DARP as second stage (2026-12-01).
+include("opt/formulations/darp.jl")
 
 # Clustering OD map (depends on AbstractClusteringTwoStageODFormulation)
 include("data/maps/clustering_od_map.jl")
@@ -129,6 +131,9 @@ include("data/maps/clustering_base_map.jl")
 # Aggregate OD route OD map for AggregateODRouteProblem
 include("data/maps/aggregate_od_route_map.jl")
 
+# DARPFormulation's map (riders, linking keys, route pool)
+include("data/maps/darp_route_map.jl")
+
 # Model-to-map dispatch
 include("data/maps/create_map.jl")
 
@@ -137,6 +142,28 @@ include("opt/variables.jl")
 include("opt/constraints.jl")
 include("opt/objective.jl")
 include("opt/optimize.jl")
+
+# DARPFormulation: the door-to-door-only route pricer ported from DARPVCC.jl (label_setting/vehicle_route/,
+# load order bottom-up: data, timing, search helpers, re-timing, enumeration, the call's settings and result,
+# then the label files) and its build / CG hooks / plan reading (optimize/darp/).
+include("opt/label_setting/vehicle_route/pricing_data.jl")
+include("opt/label_setting/vehicle_route/schedule.jl")
+include("opt/label_setting/vehicle_route/search_utils.jl")
+include("opt/label_setting/vehicle_route/retime.jl")
+include("opt/label_setting/vehicle_route/enumeration.jl")
+include("opt/label_setting/vehicle_route/pricing.jl")
+include("opt/label_setting/vehicle_route/door_to_door/data.jl")
+include("opt/label_setting/vehicle_route/door_to_door/types.jl")
+include("opt/label_setting/vehicle_route/door_to_door/prune.jl")
+include("opt/label_setting/vehicle_route/door_to_door/dominate.jl")
+include("opt/label_setting/vehicle_route/door_to_door/extend.jl")
+include("opt/label_setting/vehicle_route/door_to_door/search.jl")
+include("opt/label_setting/vehicle_route/door_to_door/evaluate.jl")
+include("opt/label_setting/vehicle_route/door_to_door/accept.jl")
+include("opt/optimize/darp/build.jl")
+include("opt/optimize/darp/seed.jl")
+include("opt/optimize/darp/dispatch.jl")
+include("opt/optimize/darp/solution.jl")
 
 # Variable export (depends on OptResult and all mapping types)
 include("utils/analysis/export_variables.jl")

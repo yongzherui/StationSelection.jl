@@ -102,6 +102,7 @@ function optimize_model(build_result::BuildResult, solver::CGSolver)::OptResult
     lp_loop_sec = time() - start_time
 
     metadata = _cg_build_metadata(st, solver, m, lp_loop_sec, final_master_resolved)
+    merge!(metadata, cg_extra_metadata(build_result, mapping, m))
 
     if solver.recover_integer_solution && JuMP.termination_status(m) == MOI.OPTIMAL
         metadata["cg_lp_objective_value"] = JuMP.objective_value(m)

@@ -228,6 +228,8 @@ function _build_joint_routing_assignment_model(
     # re-resolving a `nothing` default. `DirectMIPSolver`'s own build of this same master
     # passes no config and lands on `:exact`, which is inert there: it enumerates its pool
     # up front and never prices.
+    pricing.mode === :door_to_door_only && throw(ArgumentError(
+        "pricing mode :door_to_door_only belongs to DARPFormulation, not Joint LAR"))
     cap = formulation.vehicle_capacity
     if isnothing(cap)
         pricing.mode === :exact_capacitated && throw(ArgumentError(

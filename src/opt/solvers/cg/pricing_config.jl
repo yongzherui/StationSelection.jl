@@ -120,6 +120,15 @@ load was far too small for either to pay for itself (0.5-0.75 cuts per scenario 
 n=30/40, 11 inner rounds at worst), then reinstated in 3767740 once n=40 seed 42 exhausted
 all 64 mask bits. See
 `label_setting/joint_routing_assignment/relaxed_cluster/README.md`.
+
+`:door_to_door_only` (2026-12-01) is `DARPFormulation`'s pricer (and its default): the
+door-to-door-only label ported from DARPVCC.jl (`label_setting/vehicle_route/`). No other
+formulation offers it, and `DARPFormulation` offers no other. Three settings are read by it alone
+(a non-default value with any other mode is an error):
+- `beam_widths` (default `nothing` = `DARP_DEFAULT_BEAM_WIDTHS`, `[4, 16]`): the heuristic beam
+  searches tried, in turn, before the exact search in every iteration (`Int[]`: exact only);
+- `beam_bucket_s` (default 60): a beam cell's width in seconds of arrival time;
+- `retime_time_limit_sec` (default 10): the time limit of one re-timing MIP.
 """
 struct CGPricingConfig
     mode::Union{Nothing, Symbol}
@@ -133,6 +142,9 @@ struct CGPricingConfig
     first_boarding::Symbol
     first_stop_walk_limit::Float64
     vehicle_capacity::Union{Nothing, Int}
+    beam_widths::Union{Nothing, Vector{Int}}
+    beam_bucket_s::Float64
+    retime_time_limit_sec::Float64
 
     function CGPricingConfig(;
             mode::Union{Nothing, Symbol}=nothing,
@@ -146,6 +158,9 @@ struct CGPricingConfig
             first_boarding::Symbol=:start_now,
             first_stop_walk_limit::Real=Inf,
             vehicle_capacity::Union{Nothing, Integer}=nothing,
+            beam_widths::Union{Nothing, AbstractVector{<:Integer}}=nothing,
+            beam_bucket_s::Real=60.0,
+            retime_time_limit_sec::Real=10.0,
         )
         _cg_validate_pricing_mode(mode, "mode")
         # `first_boarding` is read only by `mode = :exact_no_anticipation`
@@ -265,12 +280,25 @@ struct CGPricingConfig
             "relaxed_cluster_aligned_subset_max must be >= 1, got " *
             "$(relaxed_cluster_aligned_subset_max)",
         ))
+        warm_start_mode === :door_to_door_only && throw(ArgumentError(
+            "warm_start_mode=:door_to_door_only: DARPFormulation has one pricer, there is nothing to hand off to"))
+        if mode !== :door_to_door_only
+            (isnothing(beam_widths) && beam_bucket_s == 60.0 && retime_time_limit_sec == 10.0) || throw(ArgumentError(
+                "beam_widths, beam_bucket_s and retime_time_limit_sec are read only by mode=:door_to_door_only " *
+                "(DARPFormulation), got mode=$(repr(mode))"))
+        end
+        isnothing(beam_widths) || all(>(0), beam_widths) ||
+            throw(ArgumentError("beam_widths must be positive, got $(beam_widths)"))
+        beam_bucket_s > 0 || throw(ArgumentError("beam_bucket_s must be positive"))
+        retime_time_limit_sec > 0 || throw(ArgumentError("retime_time_limit_sec must be positive"))
         new(
             mode, warm_start_mode, compensated_dominance,
             relaxed_cluster_count, relaxed_cluster_max_count,
             relaxed_cluster_guide_routes, relaxed_cluster_macro_count,
             relaxed_cluster_aligned_subset_max, first_boarding, Float64(first_stop_walk_limit),
             isnothing(vehicle_capacity) ? nothing : Int(vehicle_capacity),
+            isnothing(beam_widths) ? nothing : Vector{Int}(beam_widths),
+            Float64(beam_bucket_s), Float64(retime_time_limit_sec),
         )
     end
 end
@@ -283,7 +311,7 @@ that formulation's `build_model` (`AggregateODRouteBaseFormulation` offers none 
 """
 const CG_PRICING_MODES = (
     :exact, :station_simple, :darp_modified, :darp, :relaxed_cluster,
-    :relaxed_cluster_two_tier, :exact_capacitated, :exact_no_anticipation,
+    :relaxed_cluster_two_tier, :exact_capacitated, :exact_no_anticipation, :door_to_door_only,
 )
 const CG_WARM_START_PRICING_MODES = (CG_PRICING_MODES..., :cluster_guide)
 
