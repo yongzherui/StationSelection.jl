@@ -103,7 +103,10 @@ end
             res = price_darp_routes(problem, DARP_TEST_FORM, mapping, s, duals)
             @test res.status === :optimal
             @test res.statistics["certificate_ok"]
-            @test isapprox(res.reduced_cost, truth; atol=1e-6)
+            # only improving columns are harvested: with a non-negative minimum the best route reported is the empty one
+            # (-fleet dual); the bound is the exact minimum either way
+            @test isapprox(res.reduced_cost, truth < -1e-9 ? truth : -duals.fleet; atol=1e-6)
+            @test (truth < -1e-9) == !isempty(res.columns)
             @test isapprox(res.reduced_cost_bound, truth; atol=1e-6)
             for c in res.columns              # every returned column is a real one, with its reduced cost
                 @test darp_column_reduced_cost(c, duals) >= truth - 1e-6
