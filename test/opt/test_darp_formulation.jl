@@ -88,6 +88,44 @@ end
         end
     end
 
+    @testset "(A3): no station is both a pickup and a drop-off station of one rider" begin
+        # the map: a station within the walking limit of both ends is a pickup station iff walk(o, j) <= walk(j, d)
+        W = data.walking_costs
+        n_both = 0
+        for rs in mapping.riders, r in rs
+            @test isempty(intersect(r.access, r.egress))
+            for j in mapping.candidate_indices
+                from_o = W[r.origin_idx, j] <= 300.0
+                to_d = W[j, r.dest_idx] <= 300.0
+                pick = from_o && (!to_d || W[r.origin_idx, j] <= W[j, r.dest_idx])
+                n_both += from_o && to_d
+                @test (j in r.access) == pick
+                @test (j in r.egress) == (to_d && !pick)
+            end
+        end
+        @test n_both > 0
+        # the door-to-door label refuses a rider with a station on both lists: a rider whose destination is a grid
+        # neighbour of its origin (so a drop-off station with another drop-off station next to it) gets its destination
+        # on its pickup list too; door-to-door ratio 40, so that its pairs meet their deadlines
+        d40 = darp_test_data(; n_scen=1, n_riders=20)
+        p40 = StationSelectionProblem(d40, k; walking_limit_s=300.0, door_to_door_limit_ratio=40.0)
+        m40 = create_darp_route_map(p40, DARP_TEST_FORM, d40)
+        rs = m40.riders[1]
+        r = findfirst(q -> d40.walking_costs[q.origin_idx, q.dest_idx] <= 300.0, rs)
+        @test r !== nothing
+        x = rs[r]
+        @test x.dest_idx in x.egress && length(x.egress) >= 2
+        rs[r] = DARPRider(x.row, x.request_id, x.origin_idx, x.dest_idx, x.pax, x.release_s, x.direct_drive_time_s,
+                          sort(vcat(x.access, [x.dest_idx])), x.egress, x.latest_board_s, x.latest_arrival_s)
+        err = try
+            price_darp_routes(p40, DARP_TEST_FORM, m40, 1, DARPDuals(fill(1.0e4, length(rs))))
+            nothing
+        catch e
+            e
+        end
+        @test err isa ArgumentError && occursin("(A3)", err.msg)
+    end
+
     @testset "pricer = enumeration under random duals (with linking duals)" begin
         rng = MersenneTwister(11)
         for s in eachindex(mapping.riders), trial in 1:25

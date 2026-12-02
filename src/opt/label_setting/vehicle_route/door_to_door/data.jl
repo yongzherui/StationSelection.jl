@@ -10,7 +10,6 @@ struct DoorToDoorData
     drop_deadline::Vector{Vector{Float64}}      # per rider: D_k
     drop_cost::Vector{Vector{Float64}}          # per rider: γ_k
     drops_here::Vector{Vector{Tuple{Int, Int}}} # per vertex: (rider, position in its drop-off lists)
-    is_drop::Vector{BitVector}                  # per rider: vertex k is one of its drop-off stops
     horizon::Float64                            # the last drop-off deadline
 end
 
@@ -18,7 +17,8 @@ end
 The door-to-door-only instance of a scenario from the pricing data `base`: per option its access
 cost, per rider its drop-off stops with deadlines and egress costs. Checks that every pair's
 reward splits into dual, access and egress cost, that a drop-off stop's deadline and cost depend
-on the rider and stop only, and that the pair set is the one timing allows.
+on the rider and stop only, that no pickup vertex of a rider is one of its drop-off vertices
+(assumption (A3)), and that the pair set is the one timing allows.
 """
 function _door_to_door_data(base::DARPPricingData, duals::DARPDuals)::DoorToDoorData
     nr = length(base.rider_index)
@@ -57,9 +57,13 @@ function _door_to_door_data(base::DARPPricingData, duals::DARPDuals)::DoorToDoor
         end
     end
     for p in 1:nr, q in options_of[p]
+        base.pick_vertex[q] in drop_vertex[p] && throw(ArgumentError(
+            "door_to_door_only: station index $(base.vertex_station[base.pick_vertex[q]]) is both a pickup and a " *
+            "drop-off station of rider $(base.rider_index[p]); the label assumes (A3): no station is both for one rider"))
+    end
+    for p in 1:nr, q in options_of[p]
         j = base.pick_vertex[q]
         for (at, k) in enumerate(drop_vertex[p])
-            k == j && continue
             dual[p] - access_cost[q] - drop_cost[p][at] > 1e-12 || continue
             base.pick_early[q] + reach[j, k] <= drop_deadline[p][at] + _DEP_TOL || continue
             any(i -> base.pair_vertex[i] == k, base.pairs_of[q]) ||
@@ -68,12 +72,10 @@ function _door_to_door_data(base::DARPPricingData, duals::DARPDuals)::DoorToDoor
         end
     end
     drops_here = [Tuple{Int, Int}[] for _ in 1:nv]
-    is_drop = [falses(nv) for _ in 1:nr]
     for p in 1:nr, (at, k) in enumerate(drop_vertex[p])
         push!(drops_here[k], (p, at))
-        is_drop[p][k] = true
     end
     horizon = maximum((maximum(d; init=-Inf) for d in drop_deadline); init=0.0)
     return DoorToDoorData(base, reach, dual, access_cost, options_of, drop_vertex, drop_deadline, drop_cost, drops_here,
-                          is_drop, horizon)
+                          horizon)
 end

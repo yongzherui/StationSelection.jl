@@ -111,7 +111,8 @@ Independent re-check of a plan, stop by stop, from `problem.data` and the scenar
 (not the map's rider data, not the timing oracle). Throws listing every violation. Per scenario:
 every request listed once; a served rider has one pickup and one later drop-off on the same vehicle;
 at most `n_vehicles` vehicles; boarding and alighting at built stations, different, each walk within
-the walking limit; event times >= previous + drive (from the start station at 0); board >= request
+the walking limit; assumption (A3): no boarding where walk(a, d) < walk(o, a) and no alighting where
+walk(o, e) <= walk(e, d), with both walks within the limit; event times >= previous + drive (from the start station at 0); board >= request
 time + access walk and <= request time + pickup deadline; alight + egress walk <= request time +
 door-to-door ratio x drive(o, d); nobody left on board. With `objective_value`: the plan's objective
 (`darp_plan_objective`) equals it (relative 1e-6).
@@ -173,8 +174,15 @@ function verify_darp_plan(plan, problem::StationSelectionProblem, formulation::D
             tag = "scenario $s request $rid"
             vb == va || push!(errs, "$tag: boards vehicle $vb, alights vehicle $va")
             a != e || push!(errs, "$tag: boards and alights at the same station")
-            W[o, a] <= problem.walking_limit_s + tol || push!(errs, "$tag: access walk $(W[o, a]) > limit")
-            W[e, dd] <= problem.walking_limit_s + tol || push!(errs, "$tag: egress walk $(W[e, dd]) > limit")
+            h = problem.walking_limit_s + tol
+            W[o, a] <= h || push!(errs, "$tag: access walk $(W[o, a]) > limit")
+            W[e, dd] <= h || push!(errs, "$tag: egress walk $(W[e, dd]) > limit")
+            W[o, a] <= h && W[a, dd] <= h && W[a, dd] < W[o, a] &&
+                push!(errs, "$tag: boards at station $(data.array_idx_to_station_id[a]), a drop-off station under " *
+                            "(A3) (walk to destination $(W[a, dd]) < walk from origin $(W[o, a]))")
+            W[o, e] <= h && W[e, dd] <= h && W[o, e] <= W[e, dd] &&
+                push!(errs, "$tag: alights at station $(data.array_idx_to_station_id[e]), a pickup station under " *
+                            "(A3) (walk from origin $(W[o, e]) <= walk to destination $(W[e, dd]))")
             tb >= release + W[o, a] - tol || push!(errs, "$tag: boards at $tb before reaching the stop")
             tb <= release + formulation.pickup_deadline_s + tol || push!(errs, "$tag: pickup deadline missed (board $tb)")
             ta + W[e, dd] <= release + problem.door_to_door_limit_ratio * T[o, dd] + tol ||

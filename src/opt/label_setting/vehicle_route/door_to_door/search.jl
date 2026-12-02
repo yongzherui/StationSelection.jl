@@ -126,38 +126,35 @@ function _door_search(dd::DoorToDoorData, config::DARPPricingSettings; observe=n
     end
     function store_pruned!(k, C, T, g, travel, a, parent)   # kept only to read the route back
         local id = length(labels) + 1
-        push!(labels, DoorLabel(k, C, T, g, travel, a, _DEP_NO_F, _DOOR_NO_I, _DEP_NO_F, _DEP_NO_F, _DEP_NO_F, NaN,
-                                parent))
+        push!(labels, DoorLabel(k, C, T, g, travel, a, _DEP_NO_F, _DEP_NO_F, _DEP_NO_F, NaN, parent))
         push!(alive, false)
         note_best!(g, id)
         _harvest_offer!(pool, a, g, id, base.fleet_dual)
         stats.pruned_by_bound += 1
         return
     end
-    function emit(k, d, α1, j1, α2, parent)
+    function emit(k, d, α1, parent)
         stats.generated += 1
-        local C, T, g, travel, a = _door_child(dd, labels[parent], d, α1, j1, α2, k)
-        local tot, _ = _door_gains!(gbuf, rbuf, dd, k, T, a, α1, j1, α2)
+        local C, T, g, travel, a = _door_child(dd, labels[parent], d, α1, k)
+        local tot, _ = _door_gains!(gbuf, rbuf, dd, k, T, a, α1)
         local lb = g - tot
         if lb >= cutoff()
             store_pruned!(k, C, T, g, travel, a, parent)
             return
         end
-        local a1, jj, a2 = copy(α1), copy(j1), copy(α2)
-        stats.forgotten_entries += _door_forget!(a1, jj, a2, a, rbuf)
-        offer!(DoorLabel(k, C, T, g, travel, a, a1, jj, a2, copy(gbuf), copy(rbuf), lb, parent))
+        local a1 = copy(α1)
+        stats.forgotten_entries += _door_forget!(a1, a, rbuf)
+        offer!(DoorLabel(k, C, T, g, travel, a, a1, copy(gbuf), copy(rbuf), lb, parent))
         return
     end
 
     stats.generated += 1
     a0 = zeros(nr)
     α10 = fill(Inf, nr)
-    j10 = zeros(Int, nr)
-    α20 = fill(Inf, nr)
     G0 = zeros(nr)
     R0 = zeros(nr)
-    tot0, _ = _door_gains!(G0, R0, dd, base.start_vertex, 0.0, a0, α10, j10, α20)
-    offer!(DoorLabel(base.start_vertex, 0.0, 0.0, 0.0, 0.0, a0, α10, j10, α20, G0, R0, -tot0, 0))
+    tot0, _ = _door_gains!(G0, R0, dd, base.start_vertex, 0.0, a0, α10)
+    offer!(DoorLabel(base.start_vertex, 0.0, 0.0, 0.0, 0.0, a0, α10, G0, R0, -tot0, 0))
     best_id == 0 && (best_id = 1)
     open_id = 0
     while !isempty(heap)

@@ -19,7 +19,11 @@ scenario start; station fields are compact station indices.
 - `row`: row of the request in `scenario.requests`; `request_id`: its `:id`
 - `origin_idx`, `dest_idx`, `pax` (the requests' `:pax` column, 1 without it), `release_s`
 - `direct_drive_time_s`: drive(o, d)
-- `access`: candidate stations within the walking limit of the origin; `egress`: of the destination
+- `access`: candidate stations within the walking limit of the origin; `egress`: of the destination.
+  Assumption (A3) (owner 2026-12-02): no station is both a pickup and a drop-off station of the same
+  rider, so the lists are disjoint: a station within the limit of both ends is a pickup station if
+  walk(o, j) <= walk(j, d) (a tie goes to pickup), else a drop-off station (`_darp_split_access_egress`).
+  The rider's own origin station is therefore pickup-only and its own destination station drop-off-only.
 - `latest_board_s`: release + pickup deadline
 - `latest_arrival_s`: release + door-to-door ratio x drive(o, d) (at the destination, egress walk included)
 """
@@ -104,10 +108,10 @@ DARPCGRecord() = DARPCGRecord(-Inf, 0, 0, 0, NamedTuple[])
 - `candidate_indices`: compact indices of the candidate stations (sorted); `start_station_idx`
 - `scenario_label_to_idx`, `scenario_idx_to_label`
 - `riders[s]`: `DARPRider` of scenario `s`, in request order
-- `unservable[s]`: riders no route can serve on station grounds alone (no access or egress
-  station, or only access == egress); they stay in the model, covered only by `u`
-- `link_stations[s][r]`: the stations of rider `r`'s linking rows (access ∪ egress, sorted;
-  empty when unservable)
+- `unservable[s]`: riders no route can serve on station grounds alone (no access or no egress
+  station); they stay in the model, covered only by `u`
+- `link_stations[s][r]`: the stations of rider `r`'s linking rows (access ∪ egress, disjoint by
+  (A3), sorted; empty when unservable)
 - `columns`: the pool over all scenarios (global ids); `columns_by_scenario[s]`, `covering[s][r]`
 - `column_keys`: `(scenario, assignments, cost rounded to 1e-9)` of every pool column (de-duplication)
 - `cg`: `DARPCGRecord`
@@ -173,20 +177,18 @@ function create_darp_route_map(problem::StationSelectionProblem, formulation::DA
                 "scenario $(scenario.label): request at row $row precedes the scenario start"))
             pax = has_pax ? Int(req.pax) : 1
             pax >= 1 || throw(ArgumentError("scenario $(scenario.label): request at row $row has pax = $pax"))
-            access = [j for j in candidates if W[o, j] <= problem.walking_limit_s + tol]
-            egress = [k for k in candidates if W[k, d] <= problem.walking_limit_s + tol]
+            access, egress = _darp_split_access_egress(W, o, d, candidates, problem.walking_limit_s + tol)
             τod = T[o, d]
             isfinite(τod) || throw(ArgumentError("no drive time from station index $o to $d"))
             r = DARPRider(row, has_id ? Int(req.id) : row, o, d, pax, max(release, 0.0), τod, access, egress,
                           release + formulation.pickup_deadline_s,
                           release + problem.door_to_door_limit_ratio * τod)
             push!(rs, r)
-            no_pair = isempty(access) || isempty(egress) || (access == egress && length(access) == 1)
-            if no_pair
+            if isempty(access) || isempty(egress)
                 push!(bad, length(rs))
                 push!(ls, Int[])
             else
-                push!(ls, sort!(unique!(vcat(access, egress))))
+                push!(ls, sort!(vcat(access, egress)))
             end
         end
         push!(riders, rs)
@@ -199,6 +201,30 @@ function create_darp_route_map(problem::StationSelectionProblem, formulation::DA
         DARPRouteColumn[], [Int[] for _ in riders], [[Int[] for _ in rs] for rs in riders],
         Set{Tuple{Int, Vector{Tuple{Int, Int, Int}}, Float64}}(), DARPCGRecord(),
     )
+end
+
+"""
+    _darp_split_access_egress(W, o, d, stations, limit) -> (access, egress)
+
+The rider's pickup and drop-off stations among `stations` under assumption (A3): a station within
+`limit` of the origin only is a pickup station, of the destination only a drop-off station; within
+`limit` of both, a pickup station if `W[o, j] <= W[j, d]` (a tie goes to pickup), else a drop-off
+station. As DARPVCC.jl's `_split_access_egress`.
+"""
+function _darp_split_access_egress(W::AbstractMatrix{<:Real}, o::Integer, d::Integer,
+                                   stations::AbstractVector{Int}, limit::Real)
+    access = Int[]
+    egress = Int[]
+    for j in stations
+        from_o = W[o, j] <= limit
+        to_d = W[j, d] <= limit
+        if from_o && (!to_d || W[o, j] <= W[j, d])
+            push!(access, j)
+        elseif to_d
+            push!(egress, j)
+        end
+    end
+    return access, egress
 end
 
 """

@@ -21,8 +21,10 @@ Riders request at their real request times, `request_time - scenario.start_time`
 (not all at t = 0 as in Joint LAR). A column `c` is one vehicle's whole movement: it leaves
 `start_station_id` at the scenario start and visits candidate stations; each visit picks up a
 rider at one of its access stations (within `problem.walking_limit_s` of its origin) or drops
-an on-board rider at one of its egress stations (within the limit of its destination, other
-than where it boarded). Each rider is picked up at most once and every picked-up rider is
+an on-board rider at one of its egress stations (within the limit of its destination). Assumption
+(A3) (owner 2026-12-02): no station is both a pickup and a drop-off station of the same rider; a
+station within the limit of both ends is a pickup station if walk(o, j) <= walk(j, d) (a tie goes
+to pickup), else a drop-off station. Each rider is picked up at most once and every picked-up rider is
 dropped. The vehicle may stand still at any time, also loaded; dwell is 0; no return depot.
 A column exists only if some timing meets every service guarantee:
 
@@ -50,14 +52,13 @@ A column exists only if some timing meets every service guarantee:
 - station limit: `Σ_j y_j = k`
 - coverage `(s, r)`: `Σ_{c ∋ r} θ_c + u[s,r] >= 1`
 - fleet `s`: `Σ_{c ∈ s} θ_c <= n_vehicles`
-- linking `(s, r, j)`, for every station `j` within the walking limit of `o_r` or `d_r`:
+- linking `(s, r, j)`, for every access or egress station `j` of rider `r`:
   `Σ_{c : r boards or alights at j in c} θ_c <= y_j`
 
 The linking rows are disaggregated per rider and station (as Joint LAR's are per demand group
-and station). One row per (rider, station) serves both sides: a rider never boards and alights
-at one station, and some optimum serves every rider at most once (covering = partitioning:
-dropping a rider from a route keeps it feasible and never costs more), so the row is valid; it
-is tighter than one row per side.
+and station). By (A3) each station of a rider is on one side only, and some optimum serves every
+rider at most once (covering = partitioning: dropping a rider from a route keeps it feasible and
+never costs more), so the row is valid.
 
 Covering (>= 1) keeps the coverage duals >= 0; the linking duals are <= 0 and enter the pricer
 as an extra cost per (rider, station), added to that rider's walking cost there.
