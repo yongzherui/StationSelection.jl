@@ -156,6 +156,20 @@ When adding variables in `opt/variables/`, add the matching export-variables fun
 (`pricing_time_limit_sec`, `certifying_pricing_time_limit_sec`). **Turn `silent` off for long runs** (project rule:
 long runs must log progress).
 
+**Recourse column recovery** (owner 2026-12-03; `CGSolver(recourse_column_recovery = RecourseColumnRecovery(fixed;
+every = 1))`, Joint LAR and the DARP formulations; others refuse it): after each `every`-th iteration (and the last),
+one block of the master LP's y (the stations at y = 1, then the fractional ones by y, up to k) is solved as a fixed
+station set by `fixed` (a `CGSolver` with `recover_integer_solution = true`: its own column generation and integer
+recovery), and EVERY column of that solve goes into the master; the best fixed-set solution is the start of the
+integer recovery MIP. Joint LAR repairs the block so every demand group keeps a station pair (no unserved slack); the
+DARP formulations take it as it is. One block only, no warm start of the fixed solve from the pool (owner, deferred).
+Aim: a pool that holds good integer recourse solutions, so the LP-IP gap closes from the integer side; the LP optimum
+is unchanged. Metadata `cg_recourse_column_recovery_*` (per-step log, best value / stations / iteration). Code:
+`src/opt/solvers/cg/{recourse_column_recovery_config.jl, hooks.jl, loop.jl}`, the hooks in
+`src/opt/optimize/darp/recourse_column_recovery.jl` and
+`src/opt/optimize/aggregate_od_route/column_generation/recourse_column_recovery.jl`; test
+`test/opt/test_recourse_column_recovery.jl`. It was ExplorationCG's `hybrid_lp` arm.
+
 **Pricers are solver settings, not formulation ones**: two runs differing only in the pricer solve the identical
 model. `CGPricingConfig` fields: `mode`, `warm_start_mode`, `compensated_dominance` (default true; CG pricer only),
 `relaxed_cluster_count`, `relaxed_cluster_max_count`, `relaxed_cluster_guide_routes` (5),

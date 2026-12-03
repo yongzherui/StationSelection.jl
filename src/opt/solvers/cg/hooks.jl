@@ -157,3 +157,58 @@ cg_extra_metadata(build_result::BuildResult, mapping, m::JuMP.Model) = Dict{Stri
 function integer_recovery_build(build_result::BuildResult, mapping, m::JuMP.Model)::BuildResult
     throw(MethodError(integer_recovery_build, (build_result, mapping, m)))
 end
+
+"""
+    recourse_column_recovery_check(build_result, mapping, m, rcr::RecourseColumnRecovery)
+    recourse_column_recovery_first_stage(build_result, mapping, m) -> Union{Nothing, Vector{Int}}
+    recourse_column_recovery_solve(build_result, mapping, m, first_stage, solver::CGSolver)
+        -> (; value, lp, converged, stop, columns, solution)
+    recourse_column_recovery_start!(build_result, mapping, m, first_stage, solution)
+
+The hooks behind `CGSolver.recourse_column_recovery` (`RecourseColumnRecovery`, owner 2026-12-03).
+
+- `check`: called once at the start of the solve; throws `ArgumentError` when the formulation cannot run the step
+  with these settings. The fallback throws: a formulation without the hooks refuses the setting rather than ignoring
+  it.
+- `first_stage`: right after a master solve (the LP is solved and unchanged), the rounded integer first stage, as
+  sorted station indices (one block: the stations at y = 1, then the fractional ones by y); `nothing` when no usable
+  first stage comes out (Joint LAR: no repair keeps every demand group covered).
+- `solve`: the recourse with that first stage fixed, solved by `solver` (the step's fixed-first-stage `CGSolver`).
+  `value` its integer objective (`Inf` without one), `lp` and `converged` its column generation's LP and
+  certification, `stop` its stop reason, `columns` every column it generated, ready for this master's `add_columns!`
+  (same indices; ids are the master's business), `solution` what `start!` needs to rebuild its integer solution in
+  the recovery MIP.
+- `start!`: on the integer recovery MIP (`integer_recovery_build`'s model), the start values of that solution.
+"""
+function recourse_column_recovery_check(build_result::BuildResult, mapping, m::JuMP.Model, rcr)
+    throw(ArgumentError("CGSolver(recourse_column_recovery = ...) is not supported for this formulation " *
+                        "(map $(nameof(typeof(mapping)))): only Joint LAR and the DARP formulations implement it"))
+end
+
+function recourse_column_recovery_first_stage(build_result::BuildResult, mapping, m::JuMP.Model)
+    throw(MethodError(recourse_column_recovery_first_stage, (build_result, mapping, m)))
+end
+
+function recourse_column_recovery_solve(build_result::BuildResult, mapping, m::JuMP.Model, first_stage,
+                                        solver::CGSolver)
+    throw(MethodError(recourse_column_recovery_solve, (build_result, mapping, m, first_stage, solver)))
+end
+
+function recourse_column_recovery_start!(build_result::BuildResult, mapping, m::JuMP.Model, first_stage, solution)
+    throw(MethodError(recourse_column_recovery_start!, (build_result, mapping, m, first_stage, solution)))
+end
+
+"""
+    _recourse_station_block(y, k; tol=1e-6) -> Vector{Int}
+
+One block of the master LP's station values `y` (owner 2026-12-03: one block): C = the stations at y >= 1 - tol, then
+the fractional stations (tol < y < 1 - tol) by y, highest first (ties: lower index), until k stations; when C alone
+has k or more, the first k of C by index. With `Σ y = k` the result has exactly k stations; fewer only when the LP
+has fewer than k stations above tol. Sorted.
+"""
+function _recourse_station_block(y::AbstractVector{<:Real}, k::Integer; tol::Real=1e-6)::Vector{Int}
+    C = findall(>=(1 - tol), y)
+    length(C) >= k && return sort(C[1:k])
+    F = sort(findall(v -> tol < v < 1 - tol, y); by=i -> (-y[i], i))
+    return sort(vcat(C, F[1:min(length(F), k - length(C))]))
+end

@@ -70,6 +70,9 @@ function _cg_init_loop_state!(
         ))
     end
 
+    isnothing(solver.recourse_column_recovery) ||
+        recourse_column_recovery_check(build_result, mapping, m, solver.recourse_column_recovery)
+
     return CGLoopState(start_time, final_pricing_mode, warm_start_mode)
 end
 
@@ -87,7 +90,8 @@ function optimize_model(build_result::BuildResult, solver::CGSolver)::OptResult
     end
 
     # The loop can exit having just added columns but not yet re-solved the master --
-    # budget expiry, the iteration cap, or a de-dup stall all do this. Adding variables
+    # budget expiry, the iteration cap, a de-dup stall, or the recourse column recovery step
+    # after the last iteration (`_cg_recourse_column_recovery_phase!`) all do this. Adding variables
     # invalidates JuMP's solution, so the model reports OPTIMIZE_NOT_CALLED and the run
     # would return no incumbent and no objective at all: a censored job would write an
     # empty row, which is exactly what the total budget exists to avoid. Re-solve the
@@ -116,6 +120,9 @@ function optimize_model(build_result::BuildResult, solver::CGSolver)::OptResult
         build_result = integer_recovery_build(build_result, mapping, m)
         m = build_result.model
         _apply_solver_config!(m, solver.config)
+        # recourse column recovery: the best fixed-first-stage solution is the MIP's start
+        isnothing(st.recourse_best_solution) || recourse_column_recovery_start!(
+            build_result, build_result.mapping, m, st.recourse_best_first_stage, st.recourse_best_solution)
         optimize!(m)
         metadata["cg_integer_recovery_sec"] = time() - t0
     end
@@ -141,12 +148,13 @@ end
 """
     _cg_run_iteration!(st, iteration, build_result, mapping, m, solver) -> Symbol
 
-One CG iteration, as the four phases in the order they must run.
+One CG iteration: the master solve, the pricing phases (`_cg_price_iteration!`), then the
+optional recourse column recovery step.
 
-The order is load-bearing, and the comments on each phase say why. In particular
-certification runs BEFORE pricing (under `:relaxed_cluster` it *is* the pricing round), and
-the harvest branch sits between them because a `:column_found` attempt's
-columns make the ordinary pricing round unnecessary for that iteration.
+The step reads its first stage right after the master solve, from the LP whose duals this
+iteration prices: pricing then adds columns, after which the master has no solution to read.
+It runs after pricing whatever the pricing phases signalled, so it also runs on the iteration
+that ends the loop (`_cg_recourse_column_recovery_phase!`).
 """
 function _cg_run_iteration!(
     st::CGLoopState, iteration::Int, build_result::BuildResult, mapping,
@@ -162,6 +170,28 @@ function _cg_run_iteration!(
 
     _cg_solve_master!(st, it, m, solver) === :break && return :break
 
+    first_stage = isnothing(solver.recourse_column_recovery) ? nothing :
+        recourse_column_recovery_first_stage(build_result, mapping, m)
+    signal = _cg_price_iteration!(st, it, build_result, mapping, m, solver)
+    _cg_recourse_column_recovery_phase!(st, it, build_result, mapping, m, solver, first_stage, signal)
+    return signal
+end
+
+"""
+    _cg_price_iteration!(st, it, build_result, mapping, m, solver) -> Symbol
+
+The pricing phases of one iteration, on a solved master, in the order they must run.
+
+The order is load-bearing, and the comments on each phase say why. In particular
+certification runs BEFORE pricing (under `:relaxed_cluster` it *is* the pricing round), and
+the harvest branch sits between them because a `:column_found` attempt's
+columns make the ordinary pricing round unnecessary for that iteration.
+"""
+function _cg_price_iteration!(
+    st::CGLoopState, it::CGIterationState, build_result::BuildResult, mapping,
+    m::JuMP.Model, solver::CGSolver,
+)
+    iteration = it.iteration
     duals = extract_duals(build_result, mapping, m)
     # LATE-STAGE duals are the ones that matter and the ones nothing could reach: a
     # parameter diagnostic that re-runs CG only ever sees early iterations, where every
@@ -554,3 +584,84 @@ function _cg_finish_empty_pricing!(
     _cg_log_iteration!(st, solver, _cg_log_row(st, it; pricing_sec=pricing_sec))
     return :break
 end
+
+"""
+    _cg_recourse_column_recovery_phase!(st, it, build_result, mapping, m, solver, first_stage, signal)
+
+The recourse column recovery step (`CGSolver.recourse_column_recovery`, `RecourseColumnRecovery`; owner 2026-12-03):
+after every `every`-th iteration, and after the one that ends the loop (`signal === :break`), unless the total budget
+is spent. `first_stage` is the rounding of this iteration's master LP (`recourse_column_recovery_first_stage`, read
+before pricing changed the master). A first stage already solved is logged as a repeat; a new one is solved with the
+fixed-first-stage solver, its total budget clamped to what is left of this solve's, and every column it generated is
+offered to this master (`add_columns!`: pool duplicates are not accepted). Those columns are stamped with this
+iteration (`cg_iteration`) and `recourse_column_recovery_iteration`. The best solution so far becomes the integer
+recovery's start (`optimize_model`).
+"""
+function _cg_recourse_column_recovery_phase!(
+    st::CGLoopState, it::CGIterationState, build_result::BuildResult, mapping,
+    m::JuMP.Model, solver::CGSolver, first_stage, signal::Symbol,
+)
+    rcr = solver.recourse_column_recovery
+    isnothing(rcr) && return nothing
+    (it.iteration % rcr.every == 0 || signal === :break) || return nothing
+    remaining = _cg_remaining_budget(st, solver)
+    remaining > 0 || return nothing
+
+    t0 = time()
+    station_ids = isnothing(first_stage) ? Int[] : _recourse_first_stage_ids(mapping, first_stage)
+    outcome, value, lp, converged, stop, generated, accepted = "no_first_stage", Inf, NaN, false, "", 0, 0
+    if !isnothing(first_stage) && haskey(st.recourse_solved, first_stage)
+        outcome, value = "repeat", st.recourse_solved[first_stage]
+    elseif !isnothing(first_stage)
+        fixed = _cg_with_total_time_limit(rcr.solver, min(rcr.solver.total_time_limit_sec, remaining))
+        res = recourse_column_recovery_solve(build_result, mapping, m, first_stage, fixed)
+        st.recourse_solved[first_stage] = res.value
+        columns = collect(Any, res.columns)
+        for c in columns
+            md = hasproperty(c, :metadata) ? c.metadata : nothing
+            md isa AbstractDict || continue
+            md["cg_iteration"] = it.iteration
+            md["recourse_column_recovery_iteration"] = it.iteration
+        end
+        accepted = isempty(columns) ? 0 : add_columns!(build_result, mapping, m, columns)
+        st.recourse_columns += accepted
+        outcome, value, lp, converged, stop, generated = "solved", res.value, res.lp, res.converged, res.stop,
+                                                          length(columns)
+        if res.value < st.recourse_best_value
+            st.recourse_best_value = res.value
+            st.recourse_best_first_stage = first_stage
+            st.recourse_best_station_ids = station_ids
+            st.recourse_best_solution = res.solution
+            st.recourse_best_iteration = it.iteration
+        end
+    end
+    sec = time() - t0
+    st.recourse_sec += sec
+    row = (iteration=it.iteration, outcome=outcome, station_ids=station_ids, value=value, lp=lp,
+           converged=converged, stop=stop, columns_generated=generated, columns_accepted=accepted, sec=sec,
+           best_value=st.recourse_best_value, best_iteration=st.recourse_best_iteration)
+    push!(st.recourse_log, row)
+    if !solver.config.silent
+        println(Dates.format(now(), "yyyy-mm-dd HH:MM:SS"), " cg recourse_column_recovery it=$(it.iteration) ",
+                outcome, isempty(station_ids) ? "" : " ($(length(station_ids)) stations: $(join(station_ids, ' ')))",
+                outcome == "no_first_stage" ? "" : @sprintf(": value %.6f", value),
+                outcome == "solved" ? @sprintf(" (LP %.6f, converged %s, %s), +%d of %d columns", lp, converged, stop,
+                                               accepted, generated) : "",
+                @sprintf(", %.2f s; best %.6f (it %d)", sec, st.recourse_best_value, st.recourse_best_iteration))
+        flush(stdout)
+    end
+    return nothing
+end
+
+"""Station ids of a first stage given as station indices (both StationSelection maps carry `array_idx_to_station_id`)."""
+_recourse_first_stage_ids(mapping, first_stage::AbstractVector{<:Integer}) =
+    hasproperty(mapping, :array_idx_to_station_id) ? mapping.array_idx_to_station_id[first_stage] : collect(first_stage)
+
+"""The same `CGSolver` with `total_time_limit_sec = limit` (the recourse step's clamp to the main solve's budget)."""
+_cg_with_total_time_limit(s::CGSolver, limit::Real) = CGSolver(;
+    config=s.config, pricing=s.pricing, max_iterations=s.max_iterations, reduced_cost_tol=s.reduced_cost_tol,
+    pricing_time_limit_sec=s.pricing_time_limit_sec,
+    certifying_pricing_time_limit_sec=s.certifying_pricing_time_limit_sec, total_time_limit_sec=limit,
+    parallel_scenario_pricing=s.parallel_scenario_pricing, initial_columns=s.initial_columns,
+    recover_integer_solution=s.recover_integer_solution, iteration_callback=s.iteration_callback,
+    dual_callback=s.dual_callback, recourse_column_recovery=s.recourse_column_recovery)

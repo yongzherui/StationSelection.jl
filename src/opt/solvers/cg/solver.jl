@@ -177,6 +177,27 @@ populated when the label-setting round is called with `profile=true`.
 `"cg_lp_loop_sec"` is the CG loop alone and `"cg_integer_recovery_sec"` the recovery
 solve (`0.0` when recovery is off), so the two can be reported separately even though
 `OptResult.runtime_sec` covers both.
+
+## Recourse column recovery (`recourse_column_recovery`, owner 2026-12-03)
+
+`recourse_column_recovery = RecourseColumnRecovery(fixed_solver; every)` adds one step after
+every `every`-th iteration (and after the one that ends the loop, budget permitting): round
+the master LP's first stage to one integer first stage (one block, see
+[`RecourseColumnRecovery`](@ref)), solve the recourse with it fixed (`fixed_solver`, its own
+column generation and integer recovery), and add every column that solve generated to this
+master through `add_columns!`. The first stage is read right after the iteration's master
+solve (the LP whose duals that iteration prices), the solve runs after the iteration's
+pricing. A first stage already solved is skipped. The best solve is kept and becomes the start of the integer
+recovery MIP, so the recovery ends no worse than it when its MIP accepts the start. Its
+cost counts against `total_time_limit_sec` (the fixed solver's own total budget is clamped
+to what is left). Each step logs one timestamped line (unless `config.silent`) and a row of
+`metadata["cg_recourse_column_recovery_log"]`; the best solve is
+`cg_recourse_column_recovery_best_value` / `_best_station_ids` / `_best_iteration`. It does not
+change what certifies: columns from a fixed first stage are columns of the full universe,
+so a converged LP stays the LP optimum. Formulations implement it through the hooks
+`recourse_column_recovery_check`, `recourse_column_recovery_first_stage`,
+`recourse_column_recovery_solve` and `recourse_column_recovery_start!` (`hooks.jl`): Joint LAR
+and the DARP formulations; any other formulation refuses the setting.
 """
 struct CGSolver <: AbstractSolver
     config::SolverOptions
@@ -191,6 +212,7 @@ struct CGSolver <: AbstractSolver
     recover_integer_solution::Bool
     iteration_callback::Union{Nothing, Function}
     dual_callback::Union{Nothing, Function}
+    recourse_column_recovery::Union{Nothing, RecourseColumnRecovery}
 
     function CGSolver(;
             config::SolverOptions=SolverOptions(),
@@ -205,6 +227,7 @@ struct CGSolver <: AbstractSolver
             recover_integer_solution::Bool=false,
             iteration_callback::Union{Nothing, Function}=nothing,
             dual_callback::Union{Nothing, Function}=nothing,
+            recourse_column_recovery::Union{Nothing, RecourseColumnRecovery}=nothing,
         )
         max_iterations > 0 || throw(ArgumentError("max_iterations must be positive"))
         reduced_cost_tol >= 0 || throw(ArgumentError("reduced_cost_tol must be non-negative"))
@@ -222,7 +245,7 @@ struct CGSolver <: AbstractSolver
             Float64(pricing_time_limit_sec), Float64(certifying_pricing_time_limit_sec),
             Float64(total_time_limit_sec), parallel_scenario_pricing,
             initial_columns, recover_integer_solution, iteration_callback,
-            dual_callback,
+            dual_callback, recourse_column_recovery,
         )
     end
 end

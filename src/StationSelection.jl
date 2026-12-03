@@ -59,11 +59,13 @@ include("opt/solvers/utils/abstract.jl")
 include("opt/solvers/utils/common.jl")
 include("opt/solvers/direct_solver.jl")
 # opt/solvers/cg/: the column-generation solver, split by role. `pricing_config.jl` is the
-# pricer selection, `solver.jl` the `CGSolver` struct and the docstring that documents the
+# pricer selection, `recourse_column_recovery_config.jl` the recourse column recovery step's
+# settings, `solver.jl` the `CGSolver` struct and the docstring that documents the
 # algorithm, `state.jl` the loop's mutable state and its iteration-log row, `loop.jl` the
 # loop and its phases, `metadata.jl` the result report, `hooks.jl` the per-formulation hook
 # fallbacks. Load order is bottom-up: everything the loop calls is defined before it.
 include("opt/solvers/cg/pricing_config.jl")
+include("opt/solvers/cg/recourse_column_recovery_config.jl")
 include("opt/solvers/cg/solver.jl")
 include("opt/solvers/cg/state.jl")
 include("opt/solvers/cg/hooks.jl")
@@ -169,6 +171,7 @@ include("opt/optimize/darp/build.jl")
 include("opt/optimize/darp/seed.jl")
 include("opt/optimize/darp/dispatch.jl")
 include("opt/optimize/darp/solution.jl")
+include("opt/optimize/darp/recourse_column_recovery.jl")
 include("opt/optimize/darp/perfect_information.jl")
 
 # Variable export (depends on OptResult and all mapping types)

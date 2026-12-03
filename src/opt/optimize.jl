@@ -271,6 +271,7 @@ include("label_setting/route_covering/duals.jl")
 include("label_setting/route_covering/exact/pricing_round.jl")
 include("optimize/aggregate_od_route/column_generation/build_base.jl")
 include("optimize/aggregate_od_route/column_generation/dispatch.jl")
+include("optimize/aggregate_od_route/column_generation/recourse_column_recovery.jl")
 # `optimize/aggregate_od_route/heuristic_enumeration.jl` and the old nearest-open-assignment-
 # policy Benders/branch-and-Benders machinery under `optimize/aggregate_od_route/benders/`
 # were removed entirely -- see this file's top comment for what's kept as a reminder

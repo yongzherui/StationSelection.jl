@@ -1,0 +1,49 @@
+export RecourseColumnRecovery
+
+"""
+    RecourseColumnRecovery(solver::CGSolver; every=1)
+
+`CGSolver(recourse_column_recovery = ...)` (owner 2026-12-03): after a column generation iteration, round the master
+LP's first stage to one integer first stage, solve the recourse problem with that first stage fixed to optimality
+(its own column generation and integer recovery, `solver`), and add EVERY column that solve generated to the master.
+The columns an integer first stage needs are rarely the ones the LP's fractional first stage prices; this step finds
+them, so the master's integer recovery has a pool that holds a good integer recourse solution. Each solve is also a
+feasible solution of the whole problem, an upper bound: the best one is the start of the integer recovery MIP.
+
+The first stage is a station set (both StationSelection models that support it, Joint LAR and the DARP
+formulations): C = the stations at y = 1 in the master LP, then the fractional stations by y (highest first) up to
+k stations: one block (owner 2026-12-03: "just do 1 block first"). Joint LAR then repairs the set so that every demand
+group keeps a station pair (the model has no unserved slack); the DARP formulations take the set as it is (a rider
+without a pair is rejected). The fixed-set solve has no warm start from the master's pool (owner 2026-12-03, deferred).
+This was the ExplorationCG arm `hybrid_lp` (main repo `experiments/2026-11-13_exploration_cg`), with one block.
+
+- `solver`: the `CGSolver` of each fixed-first-stage solve; `recover_integer_solution` must be on (its integer
+  solution is the step's value and the recovery's start), and it must not have its own `recourse_column_recovery`.
+  Its `total_time_limit_sec` is clamped to what is left of the main solve's; its recovery MIP runs under its own
+  `config.time_limit_sec`. Joint LAR: its pricer must generate routes of the same model as the main solver's
+  (`:exact_no_anticipation` with the same `first_boarding`, `first_stop_walk_limit` and `vehicle_capacity`, or
+  neither), else an `ArgumentError` at the start of the solve.
+- `every`: the step runs after every `every`-th iteration (and after the iteration that ends the loop, unless the
+  total budget is spent). A first stage already solved is not solved again.
+
+What the step can and cannot do: with exact pricing, the LP optimum is the formulation's, so the added columns can
+only bring it sooner; the LP-IP gap closes from the integer side (the recovery MIP over a pool that holds the columns
+of integer first stages, started from the best fixed-first-stage solution).
+"""
+struct RecourseColumnRecovery
+    # a `CGSolver` (defined after this struct; checked in the constructor)
+    solver::AbstractSolver
+    every::Int
+
+    function RecourseColumnRecovery(solver::AbstractSolver; every::Integer=1)
+        solver isa CGSolver || throw(ArgumentError(
+            "RecourseColumnRecovery: the fixed-first-stage solver must be a CGSolver, got $(nameof(typeof(solver)))"))
+        solver.recover_integer_solution || throw(ArgumentError(
+            "RecourseColumnRecovery: the fixed-first-stage CGSolver needs recover_integer_solution = true (its integer " *
+            "solution is the step's value and the start of the main integer recovery)"))
+        isnothing(solver.recourse_column_recovery) || throw(ArgumentError(
+            "RecourseColumnRecovery: the fixed-first-stage CGSolver must not have its own recourse_column_recovery"))
+        every >= 1 || throw(ArgumentError("RecourseColumnRecovery: every must be >= 1, got $every"))
+        return new(solver, Int(every))
+    end
+end

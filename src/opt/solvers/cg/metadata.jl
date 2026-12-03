@@ -112,6 +112,21 @@ function _cg_build_metadata(
         # integer recovery shares this Dict and adds its `mip_columns_*` counts after this point.
         "cg_vehicle_capacity" => get(JuMP.object_dictionary(m), :joint_vehicle_capacity, nothing),
         "cg_split_stats" => get(JuMP.object_dictionary(m), :joint_split_stats, nothing),
+        # Recourse column recovery (`CGSolver.recourse_column_recovery`, owner 2026-12-03): one row per step
+        # (iteration, outcome solved / repeat / no_first_stage, station_ids, value, lp, converged, stop,
+        # columns_generated, columns_accepted, sec, best_value, best_iteration), the fixed-first-stage solves, their
+        # wall seconds and the columns they got into the master, and the best solution: its value (an upper bound,
+        # the integer recovery's start), stations and the iteration that found it.
+        "cg_recourse_column_recovery" => !isnothing(solver.recourse_column_recovery),
+        "cg_recourse_column_recovery_every" =>
+            isnothing(solver.recourse_column_recovery) ? 0 : solver.recourse_column_recovery.every,
+        "cg_recourse_column_recovery_log" => st.recourse_log,
+        "cg_recourse_column_recovery_solves" => length(st.recourse_solved),
+        "cg_recourse_column_recovery_sec" => st.recourse_sec,
+        "cg_recourse_column_recovery_columns" => st.recourse_columns,
+        "cg_recourse_column_recovery_best_value" => st.recourse_best_value,
+        "cg_recourse_column_recovery_best_station_ids" => st.recourse_best_station_ids,
+        "cg_recourse_column_recovery_best_iteration" => st.recourse_best_iteration,
     )
 end
 
