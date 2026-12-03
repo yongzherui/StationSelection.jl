@@ -82,7 +82,7 @@ end
 
 The objective of a plan from the plan alone: `drive_time_weight` x vehicle drive seconds (every leg
 from the start station, travel rows included) + `walk_cost_weight` x walked passenger-seconds +
-`rejection_penalty` x unserved passengers.
+`rejection_penalty` x unserved requests (per request, whatever its passengers; owner 2026-12-03).
 """
 function darp_plan_objective(plan, problem::StationSelectionProblem, formulation::DARPFormulation)::Float64
     data = problem.data
@@ -99,7 +99,7 @@ function darp_plan_objective(plan, problem::StationSelectionProblem, formulation
     end
     sv = plan.riders[plan.riders.served, :]
     walk = sum(sv.pax .* (sv.access_walk_s .+ sv.egress_walk_s); init=0.0)
-    unserved = sum(plan.riders.pax[.!plan.riders.served]; init=0)
+    unserved = count(!, plan.riders.served)
     return formulation.drive_time_weight * drive + formulation.walk_cost_weight * walk +
            formulation.rejection_penalty * unserved
 end

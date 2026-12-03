@@ -51,7 +51,7 @@ function _darp_master(problem::StationSelectionProblem, formulation::DARPFormula
     for s in 1:S, r in eachindex(mapping.riders[s]), j in mapping.link_stations[s][r]
         link[(s, r, j)] = @constraint(m, -y[j] <= 0.0)
     end
-    @objective(m, Min, sum((formulation.rejection_penalty * mapping.riders[s][r].pax * u[s][r]
+    @objective(m, Min, sum((formulation.rejection_penalty * u[s][r]
                             for s in 1:S for r in eachindex(mapping.riders[s])); init=AffExpr(0.0)))
     m[:darp_unserved] = u
     m[:darp_coverage] = cov

@@ -42,7 +42,7 @@ A column exists only if some timing meets every service guarantee:
 - `u[s,r] ∈ [0,1]`: rider `r` of scenario `s` not served (integral at an optimum once θ is)
 
 # Objective
-    min Σ_c cost_c θ_c + rejection_penalty Σ_{s,r} pax_r u[s,r]
+    min Σ_c cost_c θ_c + rejection_penalty Σ_{s,r} u[s,r]
     cost_c = drive_time_weight x drive_c + walk_cost_weight x Σ_{r ∈ c} pax_r (walk(o_r, j_r) + walk(k_r, d_r))
 
 `drive_c` counts driving seconds only (standing still is free). Joint LAR 100:1 is
@@ -64,7 +64,8 @@ Covering (>= 1) keeps the coverage duals >= 0; the linking duals are <= 0 and en
 as an extra cost per (rider, station), added to that rider's walking cost there.
 
 # Fields (all required; no defaults, so a run states its fleet, depot, deadline and weights)
-- `drive_time_weight`, `walk_cost_weight`, `rejection_penalty` (finite, >= 0)
+- `drive_time_weight`, `walk_cost_weight`, `rejection_penalty` (finite, >= 0); the penalty is per rejected request,
+  whatever its passengers, walking per passenger (owner 2026-12-03)
 - `n_vehicles` (>= 1), `start_station_id` (a station of the data)
 - `pickup_deadline_s` (finite, > 0)
 
