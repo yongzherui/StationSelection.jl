@@ -28,8 +28,9 @@ only).
 with `M_p = Grec^B_p` if `A`'s record of `p` does not match `B`'s (`α1^A_p > α1^B_p`: `A` pays more access cost at
 every drop-off stop of `p`), else no such term. `A` waits until `T_B` and copies `B`'s completion, departures
 included: the new pickups are the same, and per rider `B` gains more than `A` only by catching up with `A`'s credit
-(at most `G^B_p`) or through a record `A` does not match (at most `Grec^B_p`). **Forgetting**: a record that no
-drop-off can still turn into a higher credit is cleared (arrivals only grow). **Bound**: `g - Σ_p (G_p - a_p)`.
+(at most `G^B_p`) or through a record `A` does not match (at most `Grec^B_p`). No record is ever cleared: clearing one
+that can no longer pay ("forgetting") changed no decision of the search and was removed on 2026-12-02, as in DARPVCC.jl.
+**Bound**: `g - Σ_p (G_p - a_p)`.
 **Next-station filter** (metric drive times only): a move to a stop where nobody can be credited and no record changes
 is skipped (the visit can be shortcut).
 
@@ -37,4 +38,4 @@ Exactness also needs the pair set to be the one timing allows: every option `q` 
 reward and `k` reachable by `D_k` from the earliest boarding (shortest drive), must be a pair of the pricing data (true
 when drive times are shortest paths); otherwise an `ArgumentError`.
 
-Files, in load order: `data.jl` (the door-to-door instance and its checks), `types.jl` (label), `prune.jl` (the bound's per-rider values, forgetting), `dominate.jl`, `extend.jl` (records, departures, moves), `search.jl` (exact, or the beam search), `evaluate.jl` (the independent oracle), `accept.jl` (the pricing call). The search shares the heap and statistics with the candidate-departure search.
+Files, in load order: `data.jl` (the door-to-door instance and its checks), `types.jl` (label), `prune.jl` (the bound's per-rider values), `dominate.jl`, `extend.jl` (records, departures, moves), `search.jl` (exact, or the beam search), `evaluate.jl` (the independent oracle), `accept.jl` (the pricing call). The search shares the heap and statistics with the candidate-departure search.

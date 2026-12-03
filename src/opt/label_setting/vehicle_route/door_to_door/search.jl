@@ -12,6 +12,10 @@ search finished; after a time limit the smallest bound of the labels left open (
 these labels: per stop and per `config.beam_bucket_s` seconds of arrival time (a cell) at most `beam_width` labels are
 expanded, a label entering a full cell only in place of its worst label not yet expanded, ranked by bound. Every label
 is a real route, so the value is >= the minimum; status `:heuristic` (or `:time_limit`), never a bound.
+
+No record is ever cleared (owner 2026-12-02, as in DARPVCC.jl): clearing one that can no longer pay ("forgetting",
+`_door_forget!`) changed no decision of the search and saved no measurable time (A/B: lab
+`studies/darpvcc_departures/forget_ab.jl`); recover from StationSelection c2d9d0a.
 """
 function _door_search(dd::DoorToDoorData, config::DARPPricingSettings; observe=nothing)
     t0 = time()
@@ -142,9 +146,7 @@ function _door_search(dd::DoorToDoorData, config::DARPPricingSettings; observe=n
             store_pruned!(k, C, T, g, travel, a, parent)
             return
         end
-        local a1 = copy(α1)
-        stats.forgotten_entries += _door_forget!(a1, a, rbuf)
-        offer!(DoorLabel(k, C, T, g, travel, a, a1, copy(gbuf), copy(rbuf), lb, parent))
+        offer!(DoorLabel(k, C, T, g, travel, a, copy(α1), copy(gbuf), copy(rbuf), lb, parent))
         return
     end
 
@@ -206,8 +208,7 @@ function _door_search(dd::DoorToDoorData, config::DARPPricingSettings; observe=n
         "beam_width" => config.beam_width, "beam_bucket_s" => config.beam_bucket_s, "beam_cells" => nbk,
         "beam_rejected" => stats.beam_rejected, "beam_evicted" => stats.beam_evicted,
         "generated" => stats.generated, "expanded" => stats.expanded, "dominated" => stats.dominated,
-        "pruned_by_bound" => stats.pruned_by_bound, "forgotten_entries" => stats.forgotten_entries,
-        "peak_frontier" => stats.peak_frontier, "trace_entries" => length(labels),
+        "pruned_by_bound" => stats.pruned_by_bound, "peak_frontier" => stats.peak_frontier, "trace_entries" => length(labels),
         "departures" => stats.departures, "departures_skipped" => stats.departures_skipped,
         "dominance_tests" => stats.dominance_tests, "next_station_filter" => filt, "moves_skipped" => stats.moves_skipped,
         "riders" => nr, "pickup_options" => length(base.pick_rider), "pairs" => length(base.pair_pick),

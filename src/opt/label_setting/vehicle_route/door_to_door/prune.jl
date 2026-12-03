@@ -1,4 +1,4 @@
-# Door-to-door-only bound values per rider and forgetting. See README.md.
+# Door-to-door-only bound values per rider. See README.md.
 
 """
 Per rider `p`, the best reward it can still be credited with from a label at `v` (arrival `T`, rewards `a`, records `α1`):
@@ -49,17 +49,4 @@ function _door_gains!(G::Vector{Float64}, Grec::Vector{Float64}, dd::DoorToDoorD
         totrec += brec - ap
     end
     return tot, totrec
-end
-
-"""Exact forgetting: clear the records of riders no drop-off can still credit higher through them (`Grec_p <= a_p`)."""
-function _door_forget!(α1::Vector{Float64}, a::Vector{Float64}, Grec::Vector{Float64})::Int
-    cleared = 0
-    @inbounds for p in eachindex(a)
-        isfinite(α1[p]) || continue
-        if Grec[p] <= a[p] + 1e-12
-            α1[p] = Inf
-            cleared += 1
-        end
-    end
-    return cleared
 end

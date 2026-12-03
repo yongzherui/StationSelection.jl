@@ -14,7 +14,6 @@ mutable struct DepartureSearchStats
     expanded::Int
     dominated::Int
     pruned_by_bound::Int
-    forgotten_entries::Int
     peak_frontier::Int
     departures::Int            # departure choices generated
     departures_skipped::Int    # departure choices dropped: no pickup record changes
@@ -23,7 +22,7 @@ mutable struct DepartureSearchStats
     beam_rejected::Int         # beam search: labels refused by a full cell
     beam_evicted::Int          # beam search: labels not yet expanded, replaced by a better one
 end
-DepartureSearchStats() = DepartureSearchStats(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+DepartureSearchStats() = DepartureSearchStats(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 
 function _heap_push!(h::Vector{Tuple{Float64, Int}}, x::Tuple{Float64, Int})
     push!(h, x)
