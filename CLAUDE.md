@@ -44,10 +44,18 @@ Project names in bold (see `../CLAUDE.md`, "Terminology").
 | — | `ClusteringTwoStageODFlowRegularizerFormulation` | Direct MIP | the above + route-activation flow penalty | + `flow_regularization_weight` | y, z, x, f_flow |
 | **LAR** | `AggregateODRouteBaseFormulation` | Direct MIP | build + OD assignment + route activation over an exhaustively enumerated route pool | route fields (below) | y, x, x_walk, θ |
 | **Joint LAR** | `AggregateODRouteJointRoutingAssignmentFormulation` | CG (or Direct MIP over enumeration, or Benders) | route columns carry the OD assignment; grown by pricing | route fields + `demand_weighting`, `vehicle_capacity` | y, x_walk, θ |
-| — | `DARPFormulation` | CG (door-to-door-only pricer), Direct MIP on tiny instances | second stage = the offline DARP (DARPVCC.jl's route covering); riders at request times, fleet from `start_station_id` | weights, `rejection_penalty`, `n_vehicles`, `start_station_id`, `pickup_deadline_s` | y, θ, u |
+| — | `DARPFormulation` | CG (door-to-door-only pricer), Direct MIP on tiny instances | second stage = the offline DARP (DARPVCC.jl's route covering); riders at request times, fleet from `start_station_id` | weights, `rejection_penalty`, `n_vehicles`, `start_station_id`, `pickup_deadline_s`, `pickup_stations`, `dropoff_stations` | y, θ, u |
 | **PerfectInformationFormulation** | `PerfectInformationFormulation` | `run_opt` solves each scenario alone as `DARPFormulation` | `DARPFormulation` with its own `y_s` per scenario: Σ_s of each scenario's best k-set; no single set scores below it | `darp::DARPFormulation` (same keywords) | y_s, θ, u |
 
 - **Clustering models** keep the y (build) / z (activate per scenario) split, `l <= k`. In practice z == y.
+- **DARPFormulation station choice** (owner 2026-12-03): `pickup_stations`, `dropoff_stations` = `:any` (vehicle-customer
+  coordination) or `:nearest` (the rider uses only its nearest BUILT station on that side among those in a pair within
+  the limits; DARPVCC.jl's rule on the built set). The rule depends on `y`, so it is a set of closest-assignment rows
+  (`:darp_choice`, `mapping.choice_rows`): if pickup station `i` and a partner `p` of it are built, the rider boards at no
+  pickup station after `i` (walk, then id). Their duals are per-(rider, station) costs, folded into the linking duals by
+  `extract_duals`; the pricer is unchanged. Both `:nearest` is refused (its least-walk-pair rule needs a dual per pair,
+  which the label cannot price). Under `:nearest` opening a station can raise the optimum. Test
+  `test/opt/test_darp_station_choice.jl`.
 - **PerfectInformationFormulation** (owner 2026-12-03; named OptimalFormulation until the owner renamed it the same
   day) returns a `PerfectInformationResult`, not an `OptResult`: `objective_value` and `lower_bound` are sums over
   scenarios, `station_ids[s]` each scenario's set, `scenario_results[s]` / `scenario_problems[s]` each scenario's own

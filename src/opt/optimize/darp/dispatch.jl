@@ -15,6 +15,7 @@ function extract_duals(build_result::BuildResult, mapping::DARPRouteMap, m::JuMP
     cov = m[:darp_coverage]
     fleet = m[:darp_fleet]
     link = m[:darp_link]
+    choice = m[:darp_choice]
     duals = DARPDuals[]
     for s in eachindex(mapping.riders)
         π = [dual(cov[s][r]) for r in eachindex(mapping.riders[s])]
@@ -22,6 +23,15 @@ function extract_duals(build_result::BuildResult, mapping::DARPRouteMap, m::JuMP
         for r in eachindex(mapping.riders[s]), j in mapping.link_stations[s][r]
             d = dual(link[(s, r, j)])
             d == 0.0 || (μ[(r, j)] = d)
+        end
+        # station-choice rows: a column has coefficient 1 in row (s, r, n) iff it boards or alights r at a station of
+        # the row's `farther` list, so the row's dual is a cost of that (rider, station), added to its linking dual
+        for r in eachindex(mapping.riders[s]), (n, row) in enumerate(mapping.choice_rows[s][r])
+            d = dual(choice[(s, r, n)])
+            d == 0.0 && continue
+            for j in row.farther
+                μ[(r, j)] = get(μ, (r, j), 0.0) + d
+            end
         end
         push!(duals, DARPDuals(π, μ, dual(fleet[s])))
     end

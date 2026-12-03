@@ -49,7 +49,8 @@ function darp_test_data(; n_scen::Int=3, n_riders::Int=3, seed::Int=7)
 end
 
 const DARP_TEST_FORM = DARPFormulation(drive_time_weight=1.0, walk_cost_weight=0.01, rejection_penalty=1.0e4,
-                                       n_vehicles=2, start_station_id=100, pickup_deadline_s=600.0)
+                                       n_vehicles=2, start_station_id=100, pickup_deadline_s=600.0,
+                                       pickup_stations=:any, dropoff_stations=:any)
 darp_test_problem(data, k) = StationSelectionProblem(data, k; walking_limit_s=300.0, door_to_door_limit_ratio=2.0)
 darp_cg(; recover=false, kw...) = CGSolver(; recover_integer_solution=recover, pricing_time_limit_sec=60.0,
                                            certifying_pricing_time_limit_sec=600.0, kw...)
@@ -309,6 +310,7 @@ end
         @test_throws ArgumentError StationSelection.build_model(problem, joint,
             CGSolver(pricing=CGPricingConfig(mode=:door_to_door_only)))
         @test_throws ArgumentError DARPFormulation(drive_time_weight=1.0, walk_cost_weight=0.01, rejection_penalty=1.0,
-                                                   n_vehicles=0, start_station_id=100, pickup_deadline_s=600.0)
+                                                   n_vehicles=0, start_station_id=100, pickup_deadline_s=600.0,
+                                                   pickup_stations=:any, dropoff_stations=:any)
     end
 end

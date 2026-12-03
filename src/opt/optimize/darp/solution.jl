@@ -114,8 +114,10 @@ at most `n_vehicles` vehicles; boarding and alighting at built stations, differe
 the walking limit; assumption (A3): no boarding where walk(a, d) < walk(o, a) and no alighting where
 walk(o, e) <= walk(e, d), with both walks within the limit; event times >= previous + drive (from the start station at 0); board >= request
 time + access walk and <= request time + pickup deadline; alight + egress walk <= request time +
-door-to-door ratio x drive(o, d); nobody left on board. With `objective_value`: the plan's objective
-(`darp_plan_objective`) equals it (relative 1e-6).
+door-to-door ratio x drive(o, d); nobody left on board; station choice (`formulation.pickup_stations`,
+`dropoff_stations` = `:nearest`): the rider boards (alights) at its nearest built station on that side among those in a
+pair within the limits (recomputed here from the built set, walking and drive times). With `objective_value`: the
+plan's objective (`darp_plan_objective`) equals it (relative 1e-6).
 """
 function verify_darp_plan(plan, problem::StationSelectionProblem, formulation::DARPFormulation,
                           built_station_ids::AbstractVector{<:Integer}; objective_value::Union{Nothing, Real}=nothing,
@@ -126,6 +128,9 @@ function verify_darp_plan(plan, problem::StationSelectionProblem, formulation::D
     built = Set(Int.(built_station_ids))
     length(built) == problem.k || error("verify_darp_plan: $(length(built)) built stations, k = $(problem.k)")
     start = idx(formulation.start_station_id)
+    built_idx = sort([idx(id) for id in built])
+    sid = data.array_idx_to_station_id
+    choice = formulation.pickup_stations === :nearest || formulation.dropoff_stations === :nearest
     errs = String[]
     for (s, scenario) in enumerate(data.scenarios)
         reqs = Dict(Int(row.id) => row for row in eachrow(scenario.requests))
@@ -187,6 +192,23 @@ function verify_darp_plan(plan, problem::StationSelectionProblem, formulation::D
             tb <= release + formulation.pickup_deadline_s + tol || push!(errs, "$tag: pickup deadline missed (board $tb)")
             ta + W[e, dd] <= release + problem.door_to_door_limit_ratio * T[o, dd] + tol ||
                 push!(errs, "$tag: door-to-door limit missed")
+            if choice
+                acc = [j for j in built_idx if W[o, j] <= h && !(W[j, dd] <= h && W[j, dd] < W[o, j])]
+                egr = [j for j in built_idx if W[j, dd] <= h && !(W[o, j] <= h && W[o, j] <= W[j, dd])]
+                within = (j, k) -> j != k && release + W[o, j] <= release + formulation.pickup_deadline_s + 1e-9 &&
+                    release + W[o, j] + T[j, k] <= release + problem.door_to_door_limit_ratio * T[o, dd] - W[k, dd] + 1e-9
+                prs = [(j, k) for j in acc for k in egr if within(j, k)]
+                if formulation.pickup_stations === :nearest && !isempty(prs)
+                    jn = argmin(j -> (W[o, j], sid[j]), unique(first.(prs)))
+                    a == jn || push!(errs, "$tag: boards at station $(sid[a]), but pickup_stations = :nearest: its " *
+                                           "nearest built pickup station within the limits is $(sid[jn])")
+                end
+                if formulation.dropoff_stations === :nearest && !isempty(prs)
+                    kn = argmin(k -> (W[k, dd], sid[k]), unique(last.(prs)))
+                    e == kn || push!(errs, "$tag: alights at station $(sid[e]), but dropoff_stations = :nearest: its " *
+                                           "nearest built drop-off station within the limits is $(sid[kn])")
+                end
+            end
         end
     end
     if objective_value !== nothing

@@ -9,7 +9,7 @@ export DARPFormulation
 
 """
     DARPFormulation(; drive_time_weight, walk_cost_weight, rejection_penalty, n_vehicles,
-                    start_station_id, pickup_deadline_s) <: AbstractFormulation
+                    start_station_id, pickup_deadline_s, pickup_stations, dropoff_stations) <: AbstractFormulation
 
 Build `problem.k` stations (`y`); in every scenario, serve the requests with at most
 `n_vehicles` vehicles routed offline on the built stations. With the station set fixed, the
@@ -54,6 +54,9 @@ A column exists only if some timing meets every service guarantee:
 - fleet `s`: `Σ_{c ∈ s} θ_c <= n_vehicles`
 - linking `(s, r, j)`, for every access or egress station `j` of rider `r`:
   `Σ_{c : r boards or alights at j in c} θ_c <= y_j`
+- station choice `(s, r, n)` (only with `pickup_stations = :nearest` or `dropoff_stations = :nearest`; closest-assignment
+  rows, below): `Σ_{c : r boards at a pickup station farther than i} θ_c + y_i + y_p <= 2`, one per pickup station `i`
+  of `r` and station `p` with `(i, p)` a pair within the limits (and the same on the drop-off side)
 
 The linking rows are disaggregated per rider and station (as Joint LAR's are per demand group
 and station). By (A3) each station of a rider is on one side only, and some optimum serves every
@@ -63,11 +66,31 @@ never costs more), so the row is valid.
 Covering (>= 1) keeps the coverage duals >= 0; the linking duals are <= 0 and enter the pricer
 as an extra cost per (rider, station), added to that rider's walking cost there.
 
+# Station choice (owner 2026-12-03)
+`pickup_stations`, `dropoff_stations` = `:any` (a route may use any of the rider's stations on that side:
+vehicle-customer coordination) or `:nearest` (only the nearest BUILT one), as DARPVCC.jl's `DARPVCCProblem`: after the
+(A3) split, among the stations in a pair within the limits (`_darp_pair_within_limits`: walk(o, j) <= pickup deadline and
+walk(o, j) + drive(j, k) + walk(k, d) <= door-to-door ratio x drive(o, d), the pricing data's own filter); ties to the
+lower station id. With `:nearest` pickup, a rider served by the built set boards at the built pickup station of least
+walk from its origin that has a built partner in a pair within the limits. Which station that is depends on `y`, so
+the riders' lists stay over all candidates and the rule is a set of closest-assignment rows (one per pickup station `i`
+and partner `p`): if `i` and `p` are built, the rider boards at no pickup station after `i` in its order (walk from
+the origin, then station id). The drop-off side is the same with the walk to the destination. With `y` fixed this is
+DARPVCC.jl's rule on the built set. A column has coefficient 1 in row `(s, r, n)` iff it boards (alights) `r` at a
+station after row `n`'s `i`, so the row's dual (<= 0) is a cost of boarding (alighting) at that station alone:
+`extract_duals` adds it to that (rider, station)'s linking dual, and the pricer and `darp_column_reduced_cost` are
+unchanged (the pricer notes' Section 3: any per-(rider, station) dual cost >= 0 keeps every result).
+Both `:nearest` is not supported here: DARPVCC.jl's rule then picks the pair of least walk, whose closest-assignment
+rows charge a dual per (pickup, drop-off) pair, which the door-to-door-only label cannot price (its best pickup must not
+depend on the drop-off). Opening a station can raise the optimum under `:nearest` (it can move a rider's nearest station
+to a worse one); under `:any` it cannot.
+
 # Fields (all required; no defaults, so a run states its fleet, depot, deadline and weights)
 - `drive_time_weight`, `walk_cost_weight`, `rejection_penalty` (finite, >= 0); the penalty is per rejected request,
   whatever its passengers, walking per passenger (owner 2026-12-03)
 - `n_vehicles` (>= 1), `start_station_id` (a station of the data)
 - `pickup_deadline_s` (finite, > 0)
+- `pickup_stations`, `dropoff_stations`: `:any` or `:nearest` (not both `:nearest`)
 
 # Methods
 - `CGSolver`: column generation with the door-to-door-only label (`CGPricingConfig(mode =
@@ -82,9 +105,12 @@ struct DARPFormulation <: AbstractFormulation
     n_vehicles::Int
     start_station_id::Int
     pickup_deadline_s::Float64
+    pickup_stations::Symbol
+    dropoff_stations::Symbol
 
     function DARPFormulation(; drive_time_weight::Real, walk_cost_weight::Real, rejection_penalty::Real,
-                             n_vehicles::Integer, start_station_id::Integer, pickup_deadline_s::Real)
+                             n_vehicles::Integer, start_station_id::Integer, pickup_deadline_s::Real,
+                             pickup_stations::Symbol, dropoff_stations::Symbol)
         for (name, v) in ((:drive_time_weight, drive_time_weight), (:walk_cost_weight, walk_cost_weight),
                           (:rejection_penalty, rejection_penalty))
             isfinite(v) && v >= 0 || throw(ArgumentError("$name must be finite and >= 0, got $v"))
@@ -92,7 +118,13 @@ struct DARPFormulation <: AbstractFormulation
         n_vehicles >= 1 || throw(ArgumentError("n_vehicles must be >= 1, got $n_vehicles"))
         isfinite(pickup_deadline_s) && pickup_deadline_s > 0 ||
             throw(ArgumentError("pickup_deadline_s must be finite and positive, got $pickup_deadline_s"))
+        for (name, v) in ((:pickup_stations, pickup_stations), (:dropoff_stations, dropoff_stations))
+            v in (:any, :nearest) || throw(ArgumentError("$name = $(repr(v)): :any or :nearest"))
+        end
+        pickup_stations === :nearest && dropoff_stations === :nearest && throw(ArgumentError(
+            "DARPFormulation: pickup_stations = dropoff_stations = :nearest is not supported (its rule, the pair of least " *
+            "walk, needs a dual per (pickup, drop-off) pair, which the door-to-door-only pricer cannot price)"))
         new(Float64(drive_time_weight), Float64(walk_cost_weight), Float64(rejection_penalty),
-            Int(n_vehicles), Int(start_station_id), Float64(pickup_deadline_s))
+            Int(n_vehicles), Int(start_station_id), Float64(pickup_deadline_s), pickup_stations, dropoff_stations)
     end
 end

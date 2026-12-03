@@ -8,7 +8,7 @@ assignment, not only their riders (two routes serving the same riders at differe
 touch different linking rows).
 """
 
-export DARPRider, DARPRouteEvent, DARPRouteColumn, DARPRouteMap, create_darp_route_map
+export DARPRider, DARPRouteEvent, DARPRouteColumn, DARPChoiceRow, DARPRouteMap, create_darp_route_map
 
 """
     DARPRider
@@ -89,6 +89,20 @@ _darp_with_id(c::DARPRouteColumn, id::Int) =
     DARPRouteColumn(id, c.scenario, c.events, c.riders, c.assignments, c.drive_s, c.walk_s, c.cost, c.metadata)
 
 """
+    DARPChoiceRow
+
+One station-choice (closest-assignment) row of a rider (`DARPFormulation` with `pickup_stations` or `dropoff_stations`
+= `:nearest`): `Σ_{c : the rider uses a station of farther in c} θ_c + y[near] + y[partner] <= 2`. `near` is a station
+of the rider on the restricted side, `partner` a station of the other side with (near, partner) (or (partner, near)) a
+pair within the limits, `farther` the rider's stations on `near`'s side after it in its order (walk, then station id).
+"""
+struct DARPChoiceRow
+    near::Int
+    partner::Int
+    farther::Vector{Int}
+end
+
+"""
 Per-run record of the column-generation hooks (the generic `CGSolver` loop keeps no Lagrangian
 bound and runs no beam searches): the best Lagrangian bound, one row per pricing round, counts.
 """
@@ -113,6 +127,8 @@ DARPCGRecord() = DARPCGRecord(-Inf, 0, 0, 0, NamedTuple[])
 - `link_stations[s][r]`: the stations of rider `r`'s linking rows (access ∪ egress, disjoint by
   (A3), sorted; empty when unservable)
 - `columns`: the pool over all scenarios (global ids); `columns_by_scenario[s]`, `covering[s][r]`
+- `choice_rows[s][r]`: the rider's station-choice rows (`DARPChoiceRow`; empty under `:any` on both sides);
+  `choice_uses[s][r][j]`: the rows whose left side counts a column that boards or alights `r` at station `j`
 - `column_keys`: `(scenario, assignments, cost rounded to 1e-9)` of every pool column (de-duplication)
 - `cg`: `DARPCGRecord`
 """
@@ -129,6 +145,8 @@ struct DARPRouteMap <: AbstractStationSelectionMap
     columns::Vector{DARPRouteColumn}
     columns_by_scenario::Vector{Vector{Int}}
     covering::Vector{Vector{Vector{Int}}}
+    choice_rows::Vector{Vector{Vector{DARPChoiceRow}}}
+    choice_uses::Vector{Vector{Dict{Int, Vector{Int}}}}
     column_keys::Set{Tuple{Int, Vector{Tuple{Int, Int, Int}}, Float64}}
     cg::DARPCGRecord
 end
@@ -160,6 +178,8 @@ function create_darp_route_map(problem::StationSelectionProblem, formulation::DA
     riders = Vector{Vector{DARPRider}}()
     unservable = Vector{Vector{Int}}()
     links = Vector{Vector{Vector{Int}}}()
+    choice_rows = Vector{Vector{Vector{DARPChoiceRow}}}()
+    choice_uses = Vector{Vector{Dict{Int, Vector{Int}}}}()
     for scenario in data.scenarios
         scenario.start_time === nothing && throw(ArgumentError(
             "DARPFormulation needs scenarios with a start time (request times are measured from it); " *
@@ -170,6 +190,8 @@ function create_darp_route_map(problem::StationSelectionProblem, formulation::DA
         rs = DARPRider[]
         bad = Int[]
         ls = Vector{Int}[]
+        crs = Vector{DARPChoiceRow}[]
+        cus = Dict{Int, Vector{Int}}[]
         for (row, req) in enumerate(eachrow(reqs))
             o, d = Int(req.origin_idx), Int(req.dest_idx)
             release = Dates.value(req.request_time - scenario.start_time) / 1000.0
@@ -190,15 +212,24 @@ function create_darp_route_map(problem::StationSelectionProblem, formulation::DA
             else
                 push!(ls, sort!(vcat(access, egress)))
             end
+            rows = _darp_choice_rows(formulation, data, r)
+            push!(crs, rows)
+            uses = Dict{Int, Vector{Int}}()
+            for (n, row) in enumerate(rows), j in row.farther
+                push!(get!(uses, j, Int[]), n)
+            end
+            push!(cus, uses)
         end
         push!(riders, rs)
         push!(unservable, bad)
         push!(links, ls)
+        push!(choice_rows, crs)
+        push!(choice_uses, cus)
     end
     return DARPRouteMap(
         data.station_id_to_array_idx, data.array_idx_to_station_id, candidates, start_idx,
         label_to_idx, idx_to_label, riders, unservable, links,
-        DARPRouteColumn[], [Int[] for _ in riders], [[Int[] for _ in rs] for rs in riders],
+        DARPRouteColumn[], [Int[] for _ in riders], [[Int[] for _ in rs] for rs in riders], choice_rows, choice_uses,
         Set{Tuple{Int, Vector{Tuple{Int, Int, Int}}, Float64}}(), DARPCGRecord(),
     )
 end
@@ -225,6 +256,53 @@ function _darp_split_access_egress(W::AbstractMatrix{<:Real}, o::Integer, d::Int
         end
     end
     return access, egress
+end
+
+"""
+    _darp_pair_within_limits(data, r, j, k) -> Bool
+
+Could a vehicle serve rider `r` from pickup station `j` to drop-off station `k` alone, at the right times: its walk into
+`j` ends by its pickup deadline and, boarding on arrival, it reaches its destination within the door-to-door limit.
+The pricing data's own pair filter (`_darp_pricing_data`), so a pair is within the limits exactly when the pricer can
+price it; DARPVCC.jl's `_pair_within_limits` (no ride-time limit here).
+"""
+function _darp_pair_within_limits(data::StationSelectionData, r::DARPRider, j::Integer, k::Integer)::Bool
+    j == k && return false
+    W, T = data.walking_costs, data.routing_costs
+    e = r.release_s + W[r.origin_idx, j]
+    (isfinite(e) && e <= r.latest_board_s + 1e-9) || return false
+    τ = T[j, k]
+    D = r.latest_arrival_s - W[k, r.dest_idx]
+    return isfinite(τ) && isfinite(D) && e + τ <= D + 1e-9
+end
+
+"""
+    _darp_choice_rows(formulation, data, r) -> Vector{DARPChoiceRow}
+
+Rider `r`'s station-choice rows (`DARPFormulation`'s docstring): for a `:nearest` side, its stations on that side that
+are in a pair within the limits, in order of walk (from the origin for pickups, to the destination for drop-offs), ties
+by station id; for each such station `i` but the last, one row per partner `p` of `i` (a pair within the limits),
+counting the stations after `i`. Nothing under `:any`.
+"""
+function _darp_choice_rows(formulation::DARPFormulation, data::StationSelectionData, r::DARPRider)
+    rows = DARPChoiceRow[]
+    formulation.pickup_stations === :any && formulation.dropoff_stations === :any && return rows
+    W = data.walking_costs
+    id = data.array_idx_to_station_id
+    pairs = [(j, k) for j in r.access for k in r.egress if _darp_pair_within_limits(data, r, j, k)]
+    for (side, nearest) in ((1, formulation.pickup_stations), (2, formulation.dropoff_stations))
+        nearest === :nearest || continue
+        walk = side == 1 ? (j -> W[r.origin_idx, j]) : (j -> W[j, r.dest_idx])
+        order = sort(unique(p[side] for p in pairs); by=j -> (walk(j), id[j]))
+        for (n, i) in enumerate(order)
+            n == length(order) && break
+            farther = order[(n + 1):end]
+            for p in pairs
+                p[side] == i && push!(rows, DARPChoiceRow(i, p[3 - side], farther))
+            end
+        end
+    end
+    return rows
 end
 
 """

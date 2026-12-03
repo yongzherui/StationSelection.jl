@@ -31,9 +31,10 @@ end
     _darp_master(problem, formulation, mapping; relax) -> JuMP.Model
 
 The master over `mapping`'s current pool: `y` (binary, or [0,1] when `relax`), the station
-limit, `u[s][r] ∈ [0,1]`, coverage, fleet and linking rows, every pool column. Stashed on the
-model: `:darp_unserved`, `:darp_coverage`, `:darp_fleet`, `:darp_link` (keyed `(s, r, station)`),
-`:darp_theta` and `:darp_theta_column` (pool id of each θ), `:darp_relaxed`.
+limit, `u[s][r] ∈ [0,1]`, coverage, fleet, linking and station-choice rows, every pool column. Stashed on the
+model: `:darp_unserved`, `:darp_coverage`, `:darp_fleet`, `:darp_link` (keyed `(s, r, station)`), `:darp_choice`
+(keyed `(s, r, n)`, n indexing `mapping.choice_rows[s][r]`), `:darp_theta` and `:darp_theta_column` (pool id of each
+θ), `:darp_relaxed`.
 """
 function _darp_master(problem::StationSelectionProblem, formulation::DARPFormulation, mapping::DARPRouteMap;
                       relax::Bool)
@@ -51,12 +52,17 @@ function _darp_master(problem::StationSelectionProblem, formulation::DARPFormula
     for s in 1:S, r in eachindex(mapping.riders[s]), j in mapping.link_stations[s][r]
         link[(s, r, j)] = @constraint(m, -y[j] <= 0.0)
     end
+    choice = Dict{Tuple{Int, Int, Int}, ConstraintRef}()
+    for s in 1:S, r in eachindex(mapping.riders[s]), (n, row) in enumerate(mapping.choice_rows[s][r])
+        choice[(s, r, n)] = @constraint(m, y[row.near] + y[row.partner] <= 2.0)
+    end
     @objective(m, Min, sum((formulation.rejection_penalty * u[s][r]
                             for s in 1:S for r in eachindex(mapping.riders[s])); init=AffExpr(0.0)))
     m[:darp_unserved] = u
     m[:darp_coverage] = cov
     m[:darp_fleet] = fleet
     m[:darp_link] = link
+    m[:darp_choice] = choice
     m[:darp_theta] = VariableRef[]
     m[:darp_theta_column] = Int[]
     m[:darp_relaxed] = relax
@@ -72,6 +78,7 @@ function _darp_add_columns_to_master!(m::JuMP.Model, mapping::DARPRouteMap, ids)
     cov = m[:darp_coverage]
     fleet = m[:darp_fleet]
     link = m[:darp_link]
+    choice = m[:darp_choice]
     for id in ids
         c = mapping.columns[id]
         s = c.scenario
@@ -85,6 +92,10 @@ function _darp_add_columns_to_master!(m::JuMP.Model, mapping::DARPRouteMap, ids)
             set_normalized_coefficient(cov[s][r], v, 1.0)
             set_normalized_coefficient(link[(s, r, j)], v, 1.0)
             set_normalized_coefficient(link[(s, r, k)], v, 1.0)
+            uses = mapping.choice_uses[s][r]
+            for n in union(get(uses, j, Int[]), get(uses, k, Int[]))
+                set_normalized_coefficient(choice[(s, r, n)], v, 1.0)
+            end
         end
     end
     return nothing
@@ -94,7 +105,8 @@ function _darp_counts(m::JuMP.Model, mapping::DARPRouteMap)
     variables = Dict("y" => length(m[:y]), "darp_theta" => length(m[:darp_theta]),
                      "darp_unserved" => sum(length, m[:darp_unserved]; init=0))
     constraints = Dict("darp_coverage" => sum(length, m[:darp_coverage]; init=0),
-                       "darp_fleet" => length(m[:darp_fleet]), "darp_link" => length(m[:darp_link]))
+                       "darp_fleet" => length(m[:darp_fleet]), "darp_link" => length(m[:darp_link]),
+                       "darp_choice" => length(m[:darp_choice]))
     extras = Dict("riders" => sum(length, mapping.riders; init=0),
                   "unservable_riders" => sum(length, mapping.unservable; init=0),
                   "candidate_stations" => length(mapping.candidate_indices))

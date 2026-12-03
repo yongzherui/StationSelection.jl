@@ -14,13 +14,15 @@
 
     @testset "constructors and argument checks" begin
         f = PerfectInformationFormulation(drive_time_weight=1.0, walk_cost_weight=0.01, rejection_penalty=1.0e4,
-                                          n_vehicles=2, start_station_id=100, pickup_deadline_s=600.0)
+                                          n_vehicles=2, start_station_id=100, pickup_deadline_s=600.0,
+                                          pickup_stations=:any, dropoff_stations=:any)
         for name in fieldnames(DARPFormulation)
             @test getfield(f.darp, name) == getfield(DARP_TEST_FORM, name)
         end
         @test_throws ArgumentError PerfectInformationFormulation(drive_time_weight=1.0, walk_cost_weight=0.01,
                                                                  rejection_penalty=1.0, n_vehicles=0,
-                                                                 start_station_id=100, pickup_deadline_s=600.0)
+                                                                 start_station_id=100, pickup_deadline_s=600.0,
+                                                                 pickup_stations=:any, dropoff_stations=:any)
         @test_throws ArgumentError StationSelection.build_model(problem, form, DirectMIPSolver())
         @test_throws ArgumentError restrict_scenarios(data, [S + 1])
         one = restrict_scenarios(data, [2])
