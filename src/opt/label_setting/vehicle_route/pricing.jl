@@ -17,12 +17,14 @@ export DARPPricingResult, price_darp_routes
 
 """
     DARPPricingSettings(; time_limit_sec=Inf, retime_time_limit_sec=10.0, beam_width=0,
-                        beam_bucket_s=60.0, log_calls=false)
+                        beam_bucket_s=60.0, log_calls=false, compensated_dominance=true)
 
 One call's settings (built by the column-generation hooks from `CGPricingConfig`).
 `beam_width = 0` is the exact search; `beam_width > 0` a heuristic beam search on the same label
 (per stop and per `beam_bucket_s` of arrival time at most `beam_width` labels expanded): real
-columns, no bound, never certifies.
+columns, no bound, never certifies. `compensated_dominance = false` replaces the capped
+dominance test by conventional dominance (item by item; `door_to_door/README.md`): the same
+optimum, fewer labels discarded.
 """
 struct DARPPricingSettings
     time_limit_sec::Float64
@@ -30,14 +32,16 @@ struct DARPPricingSettings
     beam_width::Int
     beam_bucket_s::Float64
     log_calls::Bool
+    compensated_dominance::Bool
 
     function DARPPricingSettings(; time_limit_sec::Real=Inf, retime_time_limit_sec::Real=10.0, beam_width::Integer=0,
-                                 beam_bucket_s::Real=60.0, log_calls::Bool=false)
+                                 beam_bucket_s::Real=60.0, log_calls::Bool=false, compensated_dominance::Bool=true)
         time_limit_sec > 0 || throw(ArgumentError("time_limit_sec must be positive"))
         retime_time_limit_sec > 0 || throw(ArgumentError("retime_time_limit_sec must be positive"))
         beam_width >= 0 || throw(ArgumentError("beam_width must be >= 0 (0 = the exact search)"))
         beam_bucket_s > 0 || throw(ArgumentError("beam_bucket_s must be positive"))
-        new(Float64(time_limit_sec), Float64(retime_time_limit_sec), Int(beam_width), Float64(beam_bucket_s), log_calls)
+        new(Float64(time_limit_sec), Float64(retime_time_limit_sec), Int(beam_width), Float64(beam_bucket_s), log_calls,
+            compensated_dominance)
     end
 end
 

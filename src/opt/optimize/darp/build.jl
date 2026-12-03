@@ -24,7 +24,7 @@ function _darp_pricing_settings(pricing::CGPricingConfig)
     isnothing(pricing.relaxed_cluster_count) || throw(ArgumentError("DARPFormulation has no relaxed-cluster pricer"))
     isnothing(pricing.vehicle_capacity) || throw(ArgumentError("DARPFormulation is uncapacitated"))
     return (beam_widths=something(pricing.beam_widths, DARP_DEFAULT_BEAM_WIDTHS), beam_bucket_s=pricing.beam_bucket_s,
-            retime_time_limit_sec=pricing.retime_time_limit_sec)
+            retime_time_limit_sec=pricing.retime_time_limit_sec, compensated_dominance=pricing.compensated_dominance)
 end
 
 """

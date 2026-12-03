@@ -13,6 +13,9 @@ these labels: per stop and per `config.beam_bucket_s` seconds of arrival time (a
 expanded, a label entering a full cell only in place of its worst label not yet expanded, ranked by bound. Every label
 is a real route, so the value is >= the minimum; status `:heuristic` (or `:time_limit`), never a bound.
 
+`config.compensated_dominance = false` (owner 2026-12-02, for an A/B): conventional dominance
+(`_door_dominates_conventional`) in place of the capped test.
+
 No record is ever cleared (owner 2026-12-02, as in DARPVCC.jl): clearing one that can no longer pay ("forgetting",
 `_door_forget!`) changed no decision of the search and saved no measurable time (A/B: lab
 `studies/darpvcc_departures/forget_ab.jl`); recover from StationSelection c2d9d0a.
@@ -71,9 +74,10 @@ function _door_search(dd::DoorToDoorData, config::DARPPricingSettings; observe=n
         end
         return lo
     end
+    capped = config.compensated_dominance
     function dominates(A, B)
         stats.dominance_tests += 1
-        return _door_dominates(dd, A, B)
+        return capped ? _door_dominates(dd, A, B) : _door_dominates_conventional(A, B)
     end
     function offer!(L::DoorLabel)
         observe === nothing || observe(L)
@@ -205,6 +209,7 @@ function _door_search(dd::DoorToDoorData, config::DARPPricingSettings; observe=n
     harvested = [(g, chain(id)) for (g, id) in _harvest_selection(pool)]
     statistics = Dict{String, Any}(
         "search" => "door_to_door_only", "pricer" => "door_to_door_only",
+        "dominance" => capped ? "capped" : "conventional",
         "beam_width" => config.beam_width, "beam_bucket_s" => config.beam_bucket_s, "beam_cells" => nbk,
         "beam_rejected" => stats.beam_rejected, "beam_evicted" => stats.beam_evicted,
         "generated" => stats.generated, "expanded" => stats.expanded, "dominated" => stats.dominated,

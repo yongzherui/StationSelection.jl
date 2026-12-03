@@ -30,6 +30,10 @@ every drop-off stop of `p`), else no such term. `A` waits until `T_B` and copies
 included: the new pickups are the same, and per rider `B` gains more than `A` only by catching up with `A`'s credit
 (at most `G^B_p`) or through a record `A` does not match (at most `Grec^B_p`). No record is ever cleared: clearing one
 that can no longer pay ("forgetting") changed no decision of the search and was removed on 2026-12-02, as in DARPVCC.jl.
+**Conventional dominance** (`CGPricingConfig(compensated_dominance = false)`, owner 2026-12-02, for an A/B): `T_A <= T_B`,
+`g_A <= g_B` and, for every rider, `a^A_p <= a^B_p` (collected no more) and `α1^A_p <= α1^B_p` (a record as cheap); no
+`G`, no `Grec`. Exact as well (every pair it accepts, the capped test accepts too); the statistics report
+`"dominance" => "conventional"`.
 **Bound**: `g - Σ_p (G_p - a_p)`.
 **Next-station filter** (metric drive times only): a move to a stop where nobody can be credited and no record changes
 is skipped (the visit can be shortcut).

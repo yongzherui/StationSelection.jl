@@ -153,7 +153,61 @@ end
             beam = price_darp_routes(problem, DARP_TEST_FORM, mapping, s, duals;
                                      settings=StationSelection.DARPPricingSettings(beam_width=4))
             @test beam.reduced_cost >= truth - 1e-6
+            # conventional dominance (the A/B option): the same exact minimum
+            conv = price_darp_routes(problem, DARP_TEST_FORM, mapping, s, duals;
+                                     settings=StationSelection.DARPPricingSettings(compensated_dominance=false))
+            @test conv.status === :optimal
+            @test conv.statistics["dominance"] == "conventional"
+            @test res.statistics["dominance"] == "capped"
+            @test isapprox(conv.reduced_cost_bound, truth; atol=1e-6)
+            @test isapprox(conv.reduced_cost, res.reduced_cost; atol=1e-6)
         end
+    end
+
+    @testset "conventional dominance: item by item; every pair it accepts the capped test accepts" begin
+        nr1 = length(mapping.riders[1])
+        duals1 = DARPDuals(fill(100.0, nr1))
+        dd1 = StationSelection._door_to_door_data(
+            StationSelection._darp_pricing_data(problem, DARP_TEST_FORM, mapping, 1, duals1), duals1)
+        lab(T, g, a, α1, G, R) = StationSelection.DoorLabel(1, 0.0, T, g, 0.0, a, α1, G, R, 0.0, 0)
+        capped(A, B) = StationSelection._door_dominates(dd1, A, B)
+        conv(A, B) = StationSelection._door_dominates_conventional(A, B)
+        # A has collected more from rider 1, which B can no longer gain: capped yes, conventional no
+        A = lab(100.0, -50.0, [30.0, 0.0], [10.0, Inf], [30.0, 0.0], [30.0, 0.0])
+        B = lab(100.0, -20.0, [0.0, 0.0], [40.0, Inf], [0.0, 0.0], [0.0, 0.0])
+        @test capped(A, B) && !conv(A, B)
+        # the item test holds: both
+        A = lab(90.0, -10.0, [0.0, 0.0], [10.0, Inf], [50.0, 0.0], [50.0, 0.0])
+        B = lab(100.0, -5.0, [0.0, 0.0], [40.0, Inf], [45.0, 0.0], [45.0, 0.0])
+        @test capped(A, B) && conv(A, B)
+        # B holds the cheaper record, charged 20 within a lead of 100: capped yes, conventional no
+        A = lab(100.0, -100.0, [0.0, 0.0], [40.0, Inf], [20.0, 0.0], [20.0, 0.0])
+        B = lab(100.0, 0.0, [0.0, 0.0], [10.0, Inf], [20.0, 0.0], [20.0, 0.0])
+        @test capped(A, B) && !conv(A, B)
+        # A arrives later, or has the larger reduced cost: neither
+        A = lab(110.0, -100.0, [0.0, 0.0], [10.0, Inf], [0.0, 0.0], [0.0, 0.0])
+        B = lab(100.0, 0.0, [0.0, 0.0], [10.0, Inf], [0.0, 0.0], [0.0, 0.0])
+        @test !capped(A, B) && !conv(A, B)
+        A = lab(100.0, 1.0, [0.0, 0.0], [10.0, Inf], [0.0, 0.0], [0.0, 0.0])
+        @test !capped(A, B) && !conv(A, B)
+        # random pairs: conventional => capped
+        rng = MersenneTwister(5)
+        rlab() = begin
+            a = [rand(rng, (0.0, 0.0, 50.0 * rand(rng))) for _ in 1:3]
+            α1 = [rand(rng) < 0.3 ? Inf : rand(rng, (10.0, 20.0, 40.0)) for _ in 1:3]
+            R = [isfinite(α1[p]) ? a[p] + 30.0 * rand(rng) : a[p] for p in 1:3]
+            G = [R[p] + 30.0 * rand(rng) for p in 1:3]
+            lab(rand(rng, (90.0, 100.0)), -60.0 * rand(rng), a, α1, G, R)
+        end
+        n_conv = 0
+        for _ in 1:20_000
+            A, B = rlab(), rlab()
+            if conv(A, B)
+                n_conv += 1
+                @test capped(A, B)
+            end
+        end
+        @test n_conv > 0
     end
 
     @testset "master reduced costs = darp_column_reduced_cost from extract_duals" begin
@@ -180,6 +234,13 @@ end
         # the same with beams off (exact pricing only)
         res2 = run_opt(problem, DARP_TEST_FORM, darp_cg(pricing=CGPricingConfig(mode=:door_to_door_only, beam_widths=Int[])))
         @test isapprox(res2.objective_value, lp; rtol=1e-7)
+        # the same with conventional dominance (the A/B option)
+        res3 = run_opt(problem, DARP_TEST_FORM,
+                       darp_cg(pricing=CGPricingConfig(mode=:door_to_door_only, compensated_dominance=false)))
+        @test res3.metadata["cg_converged"]
+        @test res3.metadata["darp_dominance"] == "conventional"
+        @test res.metadata["darp_dominance"] == "capped"
+        @test isapprox(res3.objective_value, lp; rtol=1e-7)
         # fixed sets
         cand = [mapping.array_idx_to_station_id[j] for j in mapping.candidate_indices]
         for S in ([11, 12, 23, 24], [11, 14, 21, 24])

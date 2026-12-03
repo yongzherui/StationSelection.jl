@@ -49,7 +49,8 @@ function _darp_pricing_round(problem, formulation, mapping::DARPRouteMap, duals:
         end
         budget = max(1e-3, (deadline - time()) / (S - s + 1))
         call = DARPPricingSettings(time_limit_sec=budget, retime_time_limit_sec=settings.retime_time_limit_sec,
-                                   beam_width=beam_width, beam_bucket_s=settings.beam_bucket_s)
+                                   beam_width=beam_width, beam_bucket_s=settings.beam_bucket_s,
+                                   compensated_dominance=settings.compensated_dominance)
         res = price_darp_routes(problem, formulation, mapping, s, duals[s]; settings=call)
         push!(min_rc, res.reduced_cost_bound)
         all_exact &= res.status === :optimal
@@ -145,5 +146,6 @@ function cg_extra_metadata(build_result::BuildResult, mapping::DARPRouteMap, m::
         "darp_exact_rounds" => rec.exact_rounds,
         "darp_pool_columns" => length(mapping.columns),
         "darp_pricing_rounds" => copy(rec.rounds),
+        "darp_dominance" => m[:darp_settings].compensated_dominance ? "capped" : "conventional",
     )
 end

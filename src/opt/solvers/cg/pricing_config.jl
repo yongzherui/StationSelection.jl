@@ -47,7 +47,10 @@ pricer when the heuristic round exhausts. It requires `relaxed_cluster_count`.
 `compensated_dominance` (default `true`) -- whether compatible label-setting pricers use
 the compensated reward-difference dominance rule or the older plain subset rule. It
 applies to the base route-covering pricer and to joint-routing `:exact`,
-`:station_simple`, and `:darp_modified`; `:darp` has no compensated variant.
+`:station_simple`, and `:darp_modified`; `:darp` has no compensated variant. For
+`:door_to_door_only` (`DARPFormulation`), `true` is the capped test and `false` conventional
+dominance (owner 2026-12-02, for an A/B): item by item, every rider's credited reward no higher
+and record as cheap, then reduced cost (`label_setting/vehicle_route/door_to_door/README.md`).
 
 `relaxed_cluster_count` = K -- required by `:relaxed_cluster`. It sizes the k-medoids
 station partition the mode runs on,
