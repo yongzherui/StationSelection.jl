@@ -19,7 +19,7 @@ Adding events only adds constraints, so an infeasible prefix has no feasible ext
     DARPRouteContext(problem, formulation, mapping; scenario)
 
 Per-scenario constants of the enumeration, re-timing and the timing check: drive and walking
-matrices (compact station indices), the start station, the weights, `horizon_s` (no travel event
+matrices (compact station indices), the start station (0: vehicles start anywhere, the first leg is free), the weights, `horizon_s` (no travel event
 after the last door-to-door deadline).
 """
 struct DARPRouteContext
@@ -40,6 +40,9 @@ function DARPRouteContext(problem::StationSelectionProblem, formulation::DARPFor
                             formulation.drive_time_weight, formulation.walk_cost_weight, horizon)
 end
 
+"""Drive seconds from station `a` to `b` (compact indices): 0 when equal or when `a` is the free start (0)."""
+@inline _darp_drive(ctx::DARPRouteContext, a::Int, b::Int)::Float64 = (a == b || a == 0) ? 0.0 : ctx.drive_time_s[a, b]
+
 """
     _darp_schedule_earliest!(times, stations, riders_seq, is_pickup, rd, ctx; is_travel=nothing) -> Bool
 
@@ -58,7 +61,7 @@ function _darp_schedule_earliest!(times::Vector{Float64}, stations::Vector{Int},
     t = 0.0
     @inbounds for i in 1:n
         st = stations[i]
-        t += st == prev ? 0.0 : T[prev, st]
+        t += _darp_drive(ctx, prev, st)
         prev = st
         if is_travel !== nothing && is_travel[i]
             t <= ctx.horizon_s + tol || return false

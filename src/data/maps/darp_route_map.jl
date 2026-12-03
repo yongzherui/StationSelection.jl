@@ -119,7 +119,8 @@ DARPCGRecord() = DARPCGRecord(-Inf, 0, 0, 0, NamedTuple[])
     DARPRouteMap <: AbstractStationSelectionMap
 
 - `station_id_to_array_idx`, `array_idx_to_station_id`
-- `candidate_indices`: compact indices of the candidate stations (sorted); `start_station_idx`
+- `candidate_indices`: compact indices of the candidate stations (sorted); `start_station_idx` (0: vehicles start
+  anywhere, `start_station_id = :any`)
 - `scenario_label_to_idx`, `scenario_idx_to_label`
 - `riders[s]`: `DARPRider` of scenario `s`, in request order
 - `unservable[s]`: riders no route can serve on station grounds alone (no access or no egress
@@ -165,12 +166,12 @@ function create_darp_route_map(problem::StationSelectionProblem, formulation::DA
     isfinite(problem.door_to_door_limit_ratio) || throw(ArgumentError(
         "DARPFormulation needs a finite door_to_door_limit_ratio (the project standard is 2.0): without it riders " *
         "have no drop-off deadline"))
-    haskey(data.station_id_to_array_idx, formulation.start_station_id) ||
+    darp_starts_anywhere(formulation) || haskey(data.station_id_to_array_idx, formulation.start_station_id) ||
         throw(ArgumentError("start_station_id $(formulation.start_station_id) is not a station of the data"))
     candidates = candidate_station_indices(data)
     length(candidates) >= problem.k ||
         throw(ArgumentError("k = $(problem.k) exceeds the $(length(candidates)) candidate stations"))
-    start_idx = data.station_id_to_array_idx[formulation.start_station_id]
+    start_idx = darp_starts_anywhere(formulation) ? 0 : data.station_id_to_array_idx[formulation.start_station_id]
     label_to_idx, idx_to_label = create_scenario_label_mappings(data.scenarios)
     W = data.walking_costs
     T = data.routing_costs

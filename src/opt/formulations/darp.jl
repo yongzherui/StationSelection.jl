@@ -34,7 +34,10 @@ A column exists only if some timing meets every service guarantee:
 - **no ride-time limit** (the project standard since 2026-12-01). The door-to-door-only pricer
   this formulation is solved with is exact only when no ride-time limit binds.
 
-`start_station_id` need not be a candidate: vehicles only start there.
+`start_station_id` need not be a candidate: vehicles only start there. `start_station_id = :any` (owner 2026-12-03):
+each vehicle begins every scenario at any station at no cost, in effect at its first stop at time 0 (its first leg
+drives nothing): the switch that removes the reset of the whole fleet to one station at every scenario start, as
+DARPVCC.jl's `start_station_id = :any`.
 
 # Variables
 - `y[j] ∈ {0,1}`: station `j` built (non-candidates, see `candidate_station_mask`, fixed at 0)
@@ -88,7 +91,7 @@ to a worse one); under `:any` it cannot.
 # Fields (all required; no defaults, so a run states its fleet, depot, deadline and weights)
 - `drive_time_weight`, `walk_cost_weight`, `rejection_penalty` (finite, >= 0); the penalty is per rejected request,
   whatever its passengers, walking per passenger (owner 2026-12-03)
-- `n_vehicles` (>= 1), `start_station_id` (a station of the data)
+- `n_vehicles` (>= 1), `start_station_id` (a station of the data, or `:any`)
 - `pickup_deadline_s` (finite, > 0)
 - `pickup_stations`, `dropoff_stations`: `:any` or `:nearest` (not both `:nearest`)
 
@@ -103,19 +106,21 @@ struct DARPFormulation <: AbstractFormulation
     walk_cost_weight::Float64
     rejection_penalty::Float64
     n_vehicles::Int
-    start_station_id::Int
+    start_station_id::Union{Int, Symbol}
     pickup_deadline_s::Float64
     pickup_stations::Symbol
     dropoff_stations::Symbol
 
     function DARPFormulation(; drive_time_weight::Real, walk_cost_weight::Real, rejection_penalty::Real,
-                             n_vehicles::Integer, start_station_id::Integer, pickup_deadline_s::Real,
+                             n_vehicles::Integer, start_station_id::Union{Integer, Symbol}, pickup_deadline_s::Real,
                              pickup_stations::Symbol, dropoff_stations::Symbol)
         for (name, v) in ((:drive_time_weight, drive_time_weight), (:walk_cost_weight, walk_cost_weight),
                           (:rejection_penalty, rejection_penalty))
             isfinite(v) && v >= 0 || throw(ArgumentError("$name must be finite and >= 0, got $v"))
         end
         n_vehicles >= 1 || throw(ArgumentError("n_vehicles must be >= 1, got $n_vehicles"))
+        start_station_id isa Symbol && start_station_id !== :any && throw(ArgumentError(
+            "start_station_id = $(repr(start_station_id)): a station id, or :any"))
         isfinite(pickup_deadline_s) && pickup_deadline_s > 0 ||
             throw(ArgumentError("pickup_deadline_s must be finite and positive, got $pickup_deadline_s"))
         for (name, v) in ((:pickup_stations, pickup_stations), (:dropoff_stations, dropoff_stations))
@@ -125,6 +130,16 @@ struct DARPFormulation <: AbstractFormulation
             "DARPFormulation: pickup_stations = dropoff_stations = :nearest is not supported (its rule, the pair of least " *
             "walk, needs a dual per (pickup, drop-off) pair, which the door-to-door-only pricer cannot price)"))
         new(Float64(drive_time_weight), Float64(walk_cost_weight), Float64(rejection_penalty),
-            Int(n_vehicles), Int(start_station_id), Float64(pickup_deadline_s), pickup_stations, dropoff_stations)
+            Int(n_vehicles), start_station_id isa Symbol ? start_station_id : Int(start_station_id),
+            Float64(pickup_deadline_s), pickup_stations, dropoff_stations)
     end
 end
+
+export darp_starts_anywhere
+
+"""`darp_starts_anywhere(formulation)`: each vehicle may begin a scenario at any station (`start_station_id = :any`)."""
+darp_starts_anywhere(formulation::DARPFormulation)::Bool = formulation.start_station_id === :any
+
+"""The station index a vehicle's first leg leaves from: the start station, or (`:any`) its first stop `first_idx`."""
+_darp_start_index(formulation::DARPFormulation, data, first_idx::Integer)::Int =
+    darp_starts_anywhere(formulation) ? Int(first_idx) : data.station_id_to_array_idx[formulation.start_station_id]

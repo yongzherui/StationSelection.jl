@@ -215,7 +215,7 @@ function _darp_column_from_events(s::Int, events::Vector{DARPRouteEvent}, rd::Ve
     board = Dict{Int, Int}()
     alight = Dict{Int, Int}()
     for e in events
-        e.station_idx == prev || (drive += ctx.drive_time_s[prev, e.station_idx])
+        drive += _darp_drive(ctx, prev, e.station_idx)
         prev = e.station_idx
         e.kind === :pickup && (board[e.rider] = e.station_idx)
         e.kind === :dropoff && (alight[e.rider] = e.station_idx)

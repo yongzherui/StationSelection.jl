@@ -85,23 +85,26 @@ function _darp_pricing_data(problem::StationSelectionProblem, formulation::DARPF
     data = problem.data
     vertex_station = copy(mapping.candidate_indices)
     is_stop = trues(length(vertex_station))
-    start_vertex = findfirst(==(mapping.start_station_idx), vertex_station)
+    # the start: the start station's vertex (a stop, or appended as a non-stop vertex); when vehicles start anywhere
+    # (start_station_idx 0) a non-stop vertex of no station, 0 s to every stop and never entered (Inf)
+    start_vertex = mapping.start_station_idx == 0 ? nothing : findfirst(==(mapping.start_station_idx), vertex_station)
     if start_vertex === nothing
         push!(vertex_station, mapping.start_station_idx)
         push!(is_stop, false)
         start_vertex = length(vertex_station)
     end
     nv = length(vertex_station)
-    vertex_of = Dict(st => v for (v, st) in enumerate(vertex_station))
+    vertex_of = Dict(st => v for (v, st) in enumerate(vertex_station) if st != 0)
     Tm = data.routing_costs
     W = data.walking_costs
-    drive = [Tm[vertex_station[i], vertex_station[j]] for i in 1:nv, j in 1:nv]
+    drive = [vertex_station[i] == 0 ? 0.0 : vertex_station[j] == 0 ? Inf : Float64(Tm[vertex_station[i], vertex_station[j]])
+             for i in 1:nv, j in 1:nv]
     for i in 1:nv
         drive[i, i] = 0.0
     end
-    cost = formulation.drive_time_weight .* drive
+    cost = [vertex_station[j] == 0 && i != j ? Inf : formulation.drive_time_weight * drive[i, j] for i in 1:nv, j in 1:nv]
     for i in 1:nv, j in 1:nv
-        i == j && continue
+        (i == j || vertex_station[i] == 0 || vertex_station[j] == 0) && continue
         (isfinite(drive[i, j]) && drive[i, j] > 0) || throw(ArgumentError(
             "DARPFormulation pricing needs finite positive drive times between different stations " *
             "(stations $(vertex_station[i]) -> $(vertex_station[j]): $(drive[i, j]))"))

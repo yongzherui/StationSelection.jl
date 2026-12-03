@@ -22,7 +22,7 @@ function _darp_seed_serve(rider::DARPRider, v::Int, t::Float64, ctx::DARPRouteCo
     W = ctx.walking_time_s
     best = nothing
     for j in rider.access
-        to_j = v == j ? 0.0 : T[v, j]
+        to_j = _darp_drive(ctx, v, j)
         board = max(t + to_j, rider.release_s + W[rider.origin_idx, j])
         board <= rider.latest_board_s + 1e-9 || continue
         for k in rider.egress

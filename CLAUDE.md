@@ -56,6 +56,12 @@ Project names in bold (see `../CLAUDE.md`, "Terminology").
   `extract_duals`; the pricer is unchanged. Both `:nearest` is refused (its least-walk-pair rule needs a dual per pair,
   which the label cannot price). Under `:nearest` opening a station can raise the optimum. Test
   `test/opt/test_darp_station_choice.jl`.
+- **DARPFormulation vehicle start** (owner 2026-12-03): `start_station_id` is a station id (every vehicle free there
+  at each scenario's start) or `:any` (each vehicle begins each scenario at any station at no cost: its first leg drives
+  nothing), DARPVCC.jl's switch of the same name. Map `start_station_idx = 0`; the pricer sees a start vertex of no
+  station (0 s to every stop, `Inf` back); schedules, re-timing, seeds, `darp_plan_objective` and `verify_darp_plan`
+  drop the first leg (`_darp_drive`, `_darp_start_index`). `darp_starts_anywhere(formulation)`. Never above the start
+  station's optimum. Test `test/opt/test_darp_vehicle_start.jl`.
 - **PerfectInformationFormulation** (owner 2026-12-03; named OptimalFormulation until the owner renamed it the same
   day) returns a `PerfectInformationResult`, not an `OptResult`: `objective_value` and `lower_bound` are sums over
   scenarios, `station_ids[s]` each scenario's set, `scenario_results[s]` / `scenario_problems[s]` each scenario's own

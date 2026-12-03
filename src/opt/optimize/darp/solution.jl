@@ -81,17 +81,17 @@ end
     darp_plan_objective(plan, problem, formulation) -> Float64
 
 The objective of a plan from the plan alone: `drive_time_weight` x vehicle drive seconds (every leg
-from the start station, travel rows included) + `walk_cost_weight` x walked passenger-seconds +
+from the start station (none with `start_station_id = :any`), travel rows included) + `walk_cost_weight` x walked passenger-seconds +
 `rejection_penalty` x unserved requests (per request, whatever its passengers; owner 2026-12-03).
 """
 function darp_plan_objective(plan, problem::StationSelectionProblem, formulation::DARPFormulation)::Float64
     data = problem.data
     idx(id) = data.station_id_to_array_idx[id]
-    start = idx(formulation.start_station_id)
     drive = 0.0
     for g in groupby(plan.stops, [:scenario, :vehicle])
-        prev = start
-        for row in eachrow(sort(g, :seq))
+        gs = sort(g, :seq)
+        prev = _darp_start_index(formulation, data, idx(gs.station_id[1]))
+        for row in eachrow(gs)
             k = idx(row.station_id)
             k == prev || (drive += data.routing_costs[prev, k])
             prev = k
@@ -112,7 +112,7 @@ Independent re-check of a plan, stop by stop, from `problem.data` and the scenar
 every request listed once; a served rider has one pickup and one later drop-off on the same vehicle;
 at most `n_vehicles` vehicles; boarding and alighting at built stations, different, each walk within
 the walking limit; assumption (A3): no boarding where walk(a, d) < walk(o, a) and no alighting where
-walk(o, e) <= walk(e, d), with both walks within the limit; event times >= previous + drive (from the start station at 0); board >= request
+walk(o, e) <= walk(e, d), with both walks within the limit; event times >= previous + drive (from the start station at 0; no first drive with `start_station_id = :any`); board >= request
 time + access walk and <= request time + pickup deadline; alight + egress walk <= request time +
 door-to-door ratio x drive(o, d); nobody left on board; station choice (`formulation.pickup_stations`,
 `dropoff_stations` = `:nearest`): the rider boards (alights) at its nearest built station on that side among those in a
@@ -127,7 +127,6 @@ function verify_darp_plan(plan, problem::StationSelectionProblem, formulation::D
     T, W = data.routing_costs, data.walking_costs
     built = Set(Int.(built_station_ids))
     length(built) == problem.k || error("verify_darp_plan: $(length(built)) built stations, k = $(problem.k)")
-    start = idx(formulation.start_station_id)
     built_idx = sort([idx(id) for id in built])
     sid = data.array_idx_to_station_id
     choice = formulation.pickup_stations === :nearest || formulation.dropoff_stations === :nearest
@@ -145,7 +144,7 @@ function verify_darp_plan(plan, problem::StationSelectionProblem, formulation::D
         alights = Dict{Int, Tuple{Int, Int, Float64}}()
         for v in vehicles
             vs = sort(st[st.vehicle .== v, :], :seq)
-            prev, tprev, load = start, 0.0, 0
+            prev, tprev, load = _darp_start_index(formulation, data, idx(vs.station_id[1])), 0.0, 0
             for row in eachrow(vs)
                 tag = "scenario $s vehicle $v event $(row.seq)"
                 k = idx(row.station_id)

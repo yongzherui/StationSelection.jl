@@ -81,6 +81,7 @@ const MOI = JuMP.MOI
         include("opt/test_solve_status.jl")
         include("opt/test_darp_formulation.jl")
         include("opt/test_darp_station_choice.jl")
+        include("opt/test_darp_vehicle_start.jl")
         include("opt/test_perfect_information_formulation.jl")
     end
 
