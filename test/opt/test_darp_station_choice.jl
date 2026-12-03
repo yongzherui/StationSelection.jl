@@ -86,7 +86,7 @@ end
                 @test !st["enumeration_truncated"]
                 keep = [c for c in cols if all(follows_choice(fixed.data, fixed, form, fmap.riders[c.scenario][q], j, kk, S)
                                                for (q, j, kk) in c.assignments)]
-                add_darp_route_columns!(fmap, keep)
+                StationSelection.add_darp_route_columns!(fmap, keep)
                 m = StationSelection._darp_master(fixed, any_form, fmap; relax=false)
                 set_silent(m)
                 optimize!(m)
