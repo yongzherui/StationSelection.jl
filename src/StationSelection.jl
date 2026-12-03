@@ -118,8 +118,8 @@ include("opt/formulations/aggregate_od_route/joint_routing_assignment/unions.jl"
 include("opt/formulations/aggregate_od_route/feasibility.jl")
 # DARPFormulation: station location with the offline DARP as second stage (2026-12-01).
 include("opt/formulations/darp.jl")
-# OptimalFormulation: DARPFormulation with a station set per scenario (2026-12-03).
-include("opt/formulations/optimal.jl")
+# PerfectInformationFormulation: DARPFormulation with a station set per scenario (2026-12-03).
+include("opt/formulations/perfect_information.jl")
 
 # Clustering OD map (depends on AbstractClusteringTwoStageODFormulation)
 include("data/maps/clustering_od_map.jl")
@@ -168,7 +168,7 @@ include("opt/optimize/darp/build.jl")
 include("opt/optimize/darp/seed.jl")
 include("opt/optimize/darp/dispatch.jl")
 include("opt/optimize/darp/solution.jl")
-include("opt/optimize/darp/optimal.jl")
+include("opt/optimize/darp/perfect_information.jl")
 
 # Variable export (depends on OptResult and all mapping types)
 include("utils/analysis/export_variables.jl")

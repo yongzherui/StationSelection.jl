@@ -45,14 +45,16 @@ Project names in bold (see `../CLAUDE.md`, "Terminology").
 | **LAR** | `AggregateODRouteBaseFormulation` | Direct MIP | build + OD assignment + route activation over an exhaustively enumerated route pool | route fields (below) | y, x, x_walk, θ |
 | **Joint LAR** | `AggregateODRouteJointRoutingAssignmentFormulation` | CG (or Direct MIP over enumeration, or Benders) | route columns carry the OD assignment; grown by pricing | route fields + `demand_weighting`, `vehicle_capacity` | y, x_walk, θ |
 | — | `DARPFormulation` | CG (door-to-door-only pricer), Direct MIP on tiny instances | second stage = the offline DARP (DARPVCC.jl's route covering); riders at request times, fleet from `start_station_id` | weights, `rejection_penalty`, `n_vehicles`, `start_station_id`, `pickup_deadline_s` | y, θ, u |
-| **OptimalFormulation** | `OptimalFormulation` | `run_opt` solves each scenario alone as `DARPFormulation` | `DARPFormulation` with its own `y_s` per scenario: Σ_s of each scenario's best k-set; no single set scores below it | `darp::DARPFormulation` (same keywords) | y_s, θ, u |
+| **PerfectInformationFormulation** | `PerfectInformationFormulation` | `run_opt` solves each scenario alone as `DARPFormulation` | `DARPFormulation` with its own `y_s` per scenario: Σ_s of each scenario's best k-set; no single set scores below it | `darp::DARPFormulation` (same keywords) | y_s, θ, u |
 
 - **Clustering models** keep the y (build) / z (activate per scenario) split, `l <= k`. In practice z == y.
-- **OptimalFormulation** (owner 2026-12-03) returns an `OptimalResult`, not an `OptResult`: `objective_value` and
-  `lower_bound` are sums over scenarios, `station_ids[s]` each scenario's set, `scenario_results[s]` /
-  `scenario_problems[s]` each scenario's own `DARPFormulation` result and one-scenario problem; the solver's budgets
-  apply per scenario. `optimal_plan`, `optimal_scenario_table`, `restrict_scenarios`. Code:
-  `src/opt/formulations/optimal.jl`, `src/opt/optimize/darp/optimal.jl`; test `test/opt/test_optimal_formulation.jl`.
+- **PerfectInformationFormulation** (owner 2026-12-03; named OptimalFormulation until the owner renamed it the same
+  day) returns a `PerfectInformationResult`, not an `OptResult`: `objective_value` and `lower_bound` are sums over
+  scenarios, `station_ids[s]` each scenario's set, `scenario_results[s]` / `scenario_problems[s]` each scenario's own
+  `DARPFormulation` result and one-scenario problem; the solver's budgets apply per scenario.
+  `perfect_information_plan`, `perfect_information_scenario_table`, `restrict_scenarios`. Code:
+  `src/opt/formulations/perfect_information.jl`, `src/opt/optimize/darp/perfect_information.jl`; test
+  `test/opt/test_perfect_information_formulation.jl`.
 - **LAR and Joint LAR** have no z: every built station is usable in every scenario.
 - **Route fields:** `route_regularization_weight` (multiplies each route's cost), `walk_cost_weight`,
   `repositioning_time` (added to every route; project standard 20 s), `pickup_deadline_s` (the pickup deadline: a route

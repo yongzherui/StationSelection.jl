@@ -1,24 +1,26 @@
-# OptimalFormulation (2026-12-03): DARPFormulation with a station set per scenario. Checked against brute force: each
-# scenario's best set over every k-subset of the candidates. Uses test_darp_formulation.jl's instance and helpers
-# (darp_test_data, DARP_TEST_FORM, darp_test_problem, darp_cg, darp_subsets, darp_enumerated_lp): include it first.
+# PerfectInformationFormulation (2026-12-03): DARPFormulation with a station set per scenario. Checked against brute
+# force: each scenario's best set over every k-subset of the candidates. Uses test_darp_formulation.jl's instance and
+# helpers (darp_test_data, DARP_TEST_FORM, darp_test_problem, darp_cg, darp_subsets, darp_enumerated_lp): include it
+# first.
 
-@testset "OptimalFormulation" begin
+@testset "PerfectInformationFormulation" begin
     data = darp_test_data()
     k = 4
     problem = darp_test_problem(data, k)
-    form = OptimalFormulation(DARP_TEST_FORM)
+    form = PerfectInformationFormulation(DARP_TEST_FORM)
     cand = sort([data.array_idx_to_station_id[j] for j in StationSelection.candidate_station_indices(data)])
     S = length(data.scenarios)
     @test length(cand) == 8 && S == 3
 
     @testset "constructors and argument checks" begin
-        f = OptimalFormulation(drive_time_weight=1.0, walk_cost_weight=0.01, rejection_penalty=1.0e4, n_vehicles=2,
-                               start_station_id=100, pickup_deadline_s=600.0)
+        f = PerfectInformationFormulation(drive_time_weight=1.0, walk_cost_weight=0.01, rejection_penalty=1.0e4,
+                                          n_vehicles=2, start_station_id=100, pickup_deadline_s=600.0)
         for name in fieldnames(DARPFormulation)
             @test getfield(f.darp, name) == getfield(DARP_TEST_FORM, name)
         end
-        @test_throws ArgumentError OptimalFormulation(drive_time_weight=1.0, walk_cost_weight=0.01, rejection_penalty=1.0,
-                                                      n_vehicles=0, start_station_id=100, pickup_deadline_s=600.0)
+        @test_throws ArgumentError PerfectInformationFormulation(drive_time_weight=1.0, walk_cost_weight=0.01,
+                                                                 rejection_penalty=1.0, n_vehicles=0,
+                                                                 start_station_id=100, pickup_deadline_s=600.0)
         @test_throws ArgumentError StationSelection.build_model(problem, form, DirectMIPSolver())
         @test_throws ArgumentError restrict_scenarios(data, [S + 1])
         one = restrict_scenarios(data, [2])
@@ -28,7 +30,7 @@
     direct = run_opt(problem, form, DirectMIPSolver())
 
     @testset "Direct MIP: each scenario's value = its best set by brute force" begin
-        @test direct isa OptimalResult
+        @test direct isa PerfectInformationResult
         @test direct.termination_status == SOLVE_OPTIMAL
         best = zeros(S)
         for s in 1:S
@@ -92,13 +94,13 @@
             @test length(ids) == k
             @test verify_darp_plan(darp_plan(cg.scenario_results[s]), cg.scenario_problems[s], DARP_TEST_FORM, ids)
         end
-        plan = optimal_plan(cg)
+        plan = perfect_information_plan(cg)
         @test sort(unique(plan.riders.scenario)) == collect(1:S)
         @test nrow(plan.riders) == sum(nrow(sc.requests) for sc in data.scenarios)
-        tab = optimal_scenario_table(cg)
+        tab = perfect_information_scenario_table(cg)
         @test nrow(tab) == S && all(tab.lp_certified)
         @test isapprox(sum(tab.objective), cg.objective_value; rtol=1e-12)
         @test isapprox(sum(tab.lower_bound), cg.lower_bound; rtol=1e-12)
-        @test all(ismissing, optimal_scenario_table(direct).lp_certified)
+        @test all(ismissing, perfect_information_scenario_table(direct).lp_certified)
     end
 end
