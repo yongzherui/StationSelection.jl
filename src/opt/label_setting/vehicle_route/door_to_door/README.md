@@ -42,4 +42,12 @@ Exactness also needs the pair set to be the one timing allows: every option `q` 
 reward and `k` reachable by `D_k` from the earliest boarding (shortest drive), must be a pair of the pricing data (true
 when drive times are shortest paths); otherwise an `ArgumentError`.
 
+**Pickup windows and records (A4)** (owner 2026-12-02). `_door_to_door_data` cuts each option's pickup deadline to its
+last useful departure, `min(l, max_k (D_k - drive(j, k)))` over the option's pairs: no pair a route serves is lost (a
+served pair leaves `j` by `D_k - drive(j, k)`), and every visit within the cut deadline can still reach a drop-off stop
+in time. A visit records an option iff it arrives by the cut deadline, leaves after the walk arrival and the access
+cost is below the rider's record: the plain minimum. Until 2026-12-02 a record also had to "still pay" more than the
+rider's credited reward (A/B `studies/darpvcc_departures/record_ab.jl`). The oracle (`evaluate.jl`) records with the
+rider's own deadline, so it also checks the cut.
+
 Files, in load order: `data.jl` (the door-to-door instance and its checks), `types.jl` (label), `prune.jl` (the bound's per-rider values), `dominate.jl`, `extend.jl` (records, departures, moves), `search.jl` (exact, or the beam search), `evaluate.jl` (the independent oracle), `accept.jl` (the pricing call). The search shares the heap and statistics with the candidate-departure search.

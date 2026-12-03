@@ -31,7 +31,7 @@ function _door_gains!(G::Vector{Float64}, Grec::Vector{Float64}, dd::DoorToDoorD
             for q in dd.options_of[p]
                 j = base.pick_vertex[q]
                 tj = T + dd.reach[v, j]
-                tj <= base.pick_late[q] + _DEP_TOL || continue
+                tj <= dd.pick_late[q] + _DEP_TOL || continue
                 c0 = dd.dual[p] - dd.access_cost[q]
                 c0 > best + 1e-12 || continue
                 dj = max(tj, base.pick_early[q])

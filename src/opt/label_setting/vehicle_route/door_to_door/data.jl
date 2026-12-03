@@ -10,6 +10,7 @@ struct DoorToDoorData
     drop_deadline::Vector{Vector{Float64}}      # per rider: D_k
     drop_cost::Vector{Vector{Float64}}          # per rider: γ_k
     drops_here::Vector{Vector{Tuple{Int, Int}}} # per vertex: (rider, position in its drop-off lists)
+    pick_late::Vector{Float64}                  # per option: pickup deadline cut to its last useful departure (A4)
     horizon::Float64                            # the last drop-off deadline
 end
 
@@ -18,7 +19,9 @@ The door-to-door-only instance of a scenario from the pricing data `base`: per o
 cost, per rider its drop-off stops with deadlines and egress costs. Checks that every pair's
 reward splits into dual, access and egress cost, that a drop-off stop's deadline and cost depend
 on the rider and stop only, that no pickup vertex of a rider is one of its drop-off vertices
-(assumption (A3)), and that the pair set is the one timing allows.
+(assumption (A3)), and that the pair set is the one timing allows. Per option its pickup deadline
+is cut to the last departure from its stop that still reaches one of its drop-off stops by the
+deadline (assumption (A4), below).
 """
 function _door_to_door_data(base::DARPPricingData, duals::DARPDuals)::DoorToDoorData
     nr = length(base.rider_index)
@@ -75,7 +78,20 @@ function _door_to_door_data(base::DARPPricingData, duals::DARPDuals)::DoorToDoor
     for p in 1:nr, (at, k) in enumerate(drop_vertex[p])
         push!(drops_here[k], (p, at))
     end
+    # (A4) monotone windows (owner 2026-12-02): option q at stop j may board only while some drop-off stop k of a pair
+    # of q can still be reached by its deadline, so its deadline is min(l, max_k (D_k - drive(j, k))). No pair a route
+    # serves is lost: on visits a < b, arrival_a <= departure_a <= arrival_b - drive(j, k) <= D_k - drive(j, k) (drive
+    # times are shortest). And every visit within the cut deadline can still reach the k attaining the maximum, as
+    # e + drive(j, k) <= D_k for every pair: a record never waits on a pass that is too late to deliver.
+    pick_late = Vector{Float64}(undef, nq)
+    for q in 1:nq
+        j = base.pick_vertex[q]
+        last = maximum((base.pair_deadline[i] - reach[j, base.pair_vertex[i]] for i in base.pairs_of[q]); init=-Inf)
+        pick_late[q] = min(base.pick_late[q], last)
+        base.pick_early[q] <= pick_late[q] + _DEP_TOL ||
+            error("door_to_door_only: option $q's window [$(base.pick_early[q]), $(pick_late[q])] is empty after the cut")
+    end
     horizon = maximum((maximum(d; init=-Inf) for d in drop_deadline); init=0.0)
     return DoorToDoorData(base, reach, dual, access_cost, options_of, drop_vertex, drop_deadline, drop_cost, drops_here,
-                          horizon)
+                          pick_late, horizon)
 end

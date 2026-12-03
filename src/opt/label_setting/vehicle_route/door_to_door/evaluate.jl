@@ -7,9 +7,10 @@ export evaluate_door_to_door_route
 
 Independent oracle of the door-to-door-only search on its own route `[(vertex, C, T), ...]` (from the start vertex at
 time 0; the departure from visit `h` is `T_{h+1} - drive`): every option is recorded at each visit where the vehicle
-arrives by its pickup deadline and leaves after its walk arrival, and every rider gets its best pair over a recorded
-visit and a later visit of one of its drop-off stops by the deadline (under (A3), which `_door_to_door_data` checks,
-never a stop it can board at). Per option, not per rider: it checks the compression of the records too.
+arrives by its pickup deadline (the rider's, not the one the search cuts by (A4): so it also checks that the cut loses
+nothing) and leaves after its walk arrival, and every rider gets its best pair over a recorded visit and a later visit
+of one of its drop-off stops by the deadline (under (A3), which `_door_to_door_data` checks, never a stop it can board
+at). Per option, not per rider: it checks the compression of the records too.
 """
 function evaluate_door_to_door_route(dd::DoorToDoorData, route::AbstractVector{<:Tuple{Int, <:Real, <:Real}})
     base = dd.base

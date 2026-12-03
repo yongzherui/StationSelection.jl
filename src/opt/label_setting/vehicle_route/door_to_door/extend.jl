@@ -10,36 +10,20 @@
 end
 
 """
-Could option `q` of rider `p`, boarding at `v` no earlier than `b`, still raise the rider's credit above `ap`: some
-drop-off stop reachable by its deadline with a higher reward? (Under (A3) `v` is none of them.)
+Does a record of option `q`, at a visit arriving at `T`, lower its rider's record: `T` within the option's pickup
+deadline (cut to its last useful departure, (A4)) and a cheaper access cost? No other test (owner 2026-12-02): with the
+cut deadline a recorded pass can always still reach a drop-off stop in time, and one that can no longer pay more than
+the rider's credited reward changes no credit (it was "can still pay" until then; A/B
+`studies/darpvcc_departures/record_ab.jl`).
 """
-@inline function _door_option_useful(dd::DoorToDoorData, q::Int, v::Int, b::Float64, ap::Float64)::Bool
-    p = dd.base.pick_rider[q]
-    c0 = dd.dual[p] - dd.access_cost[q]
-    c0 > ap + 1e-12 || return false
-    dv = dd.drop_vertex[p]
-    @inbounds for at in eachindex(dv)
-        k = dv[at]
-        b + dd.reach[v, k] <= dd.drop_deadline[p][at] + _DEP_TOL || continue
-        c0 - dd.drop_cost[p][at] > ap + 1e-12 && return true
-    end
-    return false
-end
-
-"""Does a record of option `q` at `v` lower rider `p`'s record and still pay (arrival `T`)?"""
-@inline function _door_record_worth(dd::DoorToDoorData, q::Int, v::Int, T::Float64, a::Vector{Float64},
-                                    α1::Vector{Float64})::Bool
-    base = dd.base
-    p = base.pick_rider[q]
+@inline function _door_record_lowers(dd::DoorToDoorData, q::Int, T::Float64, α1::Vector{Float64})::Bool
     @inbounds begin
-        T <= base.pick_late[q] + _DEP_TOL || return false
-        a[p] < base.max_reward[p] - 1e-12 || return false
-        dd.access_cost[q] < α1[p] - 1e-12 || return false
-        return _door_option_useful(dd, q, v, max(T, base.pick_early[q]), a[p])
+        T <= dd.pick_late[q] + _DEP_TOL || return false
+        return dd.access_cost[q] < α1[dd.base.pick_rider[q]] - 1e-12
     end
 end
 
-"""Is a move to `k`, arriving at `Tk` with rewards `a` and records `α1`, useful: a credit or a useful record at `k`?"""
+"""Is a move to `k`, arriving at `Tk` with rewards `a` and records `α1`, useful: a credit or a record that lowers at `k`?"""
 function _door_useful_move(dd::DoorToDoorData, a::Vector{Float64}, α1::Vector{Float64}, k::Int, Tk::Float64)::Bool
     @inbounds for (p, at) in dd.drops_here[k]
         isfinite(α1[p]) || continue
@@ -47,7 +31,7 @@ function _door_useful_move(dd::DoorToDoorData, a::Vector{Float64}, α1::Vector{F
         dd.dual[p] - α1[p] - dd.drop_cost[p][at] > a[p] + 1e-12 && return true
     end
     @inbounds for q in dd.base.picks_at[k]
-        _door_record_worth(dd, q, k, Tk, a, α1) && return true
+        _door_record_lowers(dd, q, Tk, α1) && return true
     end
     return false
 end
@@ -79,7 +63,7 @@ stop that lowers a record, per next stop.
 function _door_expand!(emit, dd::DoorToDoorData, L::DoorLabel, id::Int, filt::Bool, stats::DepartureSearchStats)
     base = dd.base
     v = L.vertex
-    cand = [q for q in base.picks_at[v] if _door_record_worth(dd, q, v, L.T, L.a, L.α1)]
+    cand = [q for q in base.picks_at[v] if _door_record_lowers(dd, q, L.T, L.α1)]
     sort!(cand; by=q -> base.pick_early[q])
     α1 = copy(L.α1)
     i = 1
