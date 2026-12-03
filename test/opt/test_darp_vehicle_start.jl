@@ -1,12 +1,11 @@
-# DARPFormulation with `start_station_id = :any` (owner 2026-12-03): each vehicle begins every scenario at any station at
+# DARPVCCFormulation with `start_station_id = :any` (owner 2026-12-03): each vehicle begins every scenario at any station at
 # no cost (its first leg drives nothing), as DARPVCC.jl's `start_station_id = :any`. Against brute force, as
 # test_darp_formulation.jl, whose helpers (darp_test_data, darp_subsets, darp_test_problem, darp_cg, DARP_TEST_FORM) it
 # uses: include that file first.
 using Random
 
-darp_free_form() = DARPFormulation(drive_time_weight=1.0, walk_cost_weight=0.01, rejection_penalty=1.0e4,
-                                   n_vehicles=2, start_station_id=:any, pickup_deadline_s=600.0,
-                                   pickup_stations=:any, dropoff_stations=:any)
+darp_free_form() = DARPVCCFormulation(drive_time_weight=1.0, walk_cost_weight=0.01, rejection_penalty=1.0e4,
+                                   n_vehicles=2, start_station_id=:any, pickup_deadline_s=600.0)
 
 """The DirectMIP model of `problem` under `form`, relaxed to its LP, solved."""
 function darp_form_lp(problem, form)
@@ -18,7 +17,7 @@ function darp_form_lp(problem, form)
     return objective_value(b.model)
 end
 
-@testset "DARPFormulation, vehicles start anywhere" begin
+@testset "DARPVCCFormulation, vehicles start anywhere" begin
     data = darp_test_data()
     k = 4
     problem = darp_test_problem(data, k)
@@ -102,11 +101,10 @@ end
     end
 
     @testset "argument checks" begin
-        @test_throws ArgumentError DARPFormulation(drive_time_weight=1.0, walk_cost_weight=0.01, rejection_penalty=1.0,
-                                                   n_vehicles=1, start_station_id=:nearest, pickup_deadline_s=600.0,
-                                                   pickup_stations=:any, dropoff_stations=:any)
-        @test PerfectInformationFormulation(drive_time_weight=1.0, walk_cost_weight=0.01, rejection_penalty=1.0,
-                                            n_vehicles=1, start_station_id=:any, pickup_deadline_s=600.0,
-                                            pickup_stations=:any, dropoff_stations=:any).darp.start_station_id === :any
+        @test_throws ArgumentError DARPVCCFormulation(drive_time_weight=1.0, walk_cost_weight=0.01, rejection_penalty=1.0,
+                                                   n_vehicles=1, start_station_id=:nearest, pickup_deadline_s=600.0)
+        @test PerfectInformationFormulation(DARPVCCFormulation(drive_time_weight=1.0, walk_cost_weight=0.01,
+                                            rejection_penalty=1.0, n_vehicles=1, start_station_id=:any,
+                                            pickup_deadline_s=600.0)).darp.start_station_id === :any
     end
 end

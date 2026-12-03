@@ -1,5 +1,5 @@
 """
-Exhaustive enumeration of `DARPFormulation`'s route universe over the candidate stations, for
+Exhaustive enumeration of a DARP formulation's route universe over the candidate stations, for
 TINY instances only (`DirectMIPSolver`, and the tests' reference every pricer is checked
 against). Ported from DARPVCC.jl's `enumeration.jl` (2026-12-01). It shares no code with the
 pricer except the timing oracle (`_darp_schedule_earliest!`).
@@ -39,7 +39,7 @@ All routes of every scenario (cheapest per assignment), ids still to be assigned
 `"enumeration_truncated"` (a budget fired: the pool may be incomplete), `"enumeration_nodes"`,
 `"enumeration_routes"`, `"enumeration_columns"`, `"enumeration_sec"`.
 """
-function enumerate_darp_route_columns(problem::StationSelectionProblem, formulation::DARPFormulation,
+function enumerate_darp_route_columns(problem::StationSelectionProblem, formulation::AbstractDARPFormulation,
                                       mapping::DARPRouteMap; max_routes::Int, time_limit_sec::Float64)
     t0 = time()
     deadline = t0 + time_limit_sec
@@ -79,7 +79,7 @@ function _darp_enum_pop!(st)
 end
 
 function _darp_enumerate!(st::_DARPEnumerationState, s::Int, rd::Vector{DARPRider}, candidates::Vector{Int},
-                          ctx::DARPRouteContext, formulation::DARPFormulation, max_routes::Int, deadline::Float64)
+                          ctx::DARPRouteContext, formulation::AbstractDARPFormulation, max_routes::Int, deadline::Float64)
     st.truncated && return
     if st.routes >= max_routes || (st.nodes % 1024 == 0 && time() > deadline)
         st.truncated = true

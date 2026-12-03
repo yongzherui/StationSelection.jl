@@ -103,7 +103,7 @@ end
 function price_columns(build_result::BuildResult, mapping::DARPRouteMap, m::JuMP.Model, duals, solver::CGSolver;
                        time_limit_sec::Real=solver.pricing_time_limit_sec)
     problem = m[:darp_problem]::StationSelectionProblem
-    formulation = m[:darp_formulation]::DARPFormulation
+    formulation = m[:darp_formulation]::AbstractDARPFormulation
     settings = m[:darp_settings]
     z = objective_value(m)
     certifying = time_limit_sec > solver.pricing_time_limit_sec + 1e-9
@@ -136,7 +136,7 @@ end
 """The master in its true domain (`y`, `θ` binary) over the whole pool: the restricted master heuristic."""
 function integer_recovery_build(build_result::BuildResult, mapping::DARPRouteMap, m::JuMP.Model)::BuildResult
     problem = m[:darp_problem]::StationSelectionProblem
-    formulation = m[:darp_formulation]::DARPFormulation
+    formulation = m[:darp_formulation]::AbstractDARPFormulation
     mip = _darp_master(problem, formulation, mapping; relax=false)
     _darp_stash!(mip, problem, formulation, m[:darp_settings])
     return BuildResult(mip, mapping, nothing, _darp_counts(mip, mapping), build_result.metadata)

@@ -1,5 +1,5 @@
 """
-Timing of one vehicle's event sequence under `DARPFormulation`'s guarantees: does SOME timing
+Timing of one vehicle's event sequence under the DARP formulations' guarantees: does SOME timing
 satisfy them, and what is the earliest one? The vehicle may stand still at any time.
 
 With no ride-time limit every guarantee is a lower bound on a pickup (the rider walks there
@@ -31,7 +31,7 @@ struct DARPRouteContext
     horizon_s::Float64
 end
 
-function DARPRouteContext(problem::StationSelectionProblem, formulation::DARPFormulation, mapping::DARPRouteMap;
+function DARPRouteContext(problem::StationSelectionProblem, formulation::AbstractDARPFormulation, mapping::DARPRouteMap;
                           scenario::Int=1)
     d = problem.data
     rd = isempty(mapping.riders) ? DARPRider[] : mapping.riders[scenario]

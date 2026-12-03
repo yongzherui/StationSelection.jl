@@ -1,5 +1,5 @@
 """
-`DARPRouteMap`: the index bookkeeping of `DARPFormulation` -- the riders of each scenario with
+`DARPRouteMap`: the index bookkeeping of the DARP formulations (`AbstractDARPFormulation`) -- the riders of each scenario with
 their access and egress stations among the candidates and their deadlines, the linking keys,
 and the route column pool. `build_model` reads it and never recomputes any of it. Ported from
 DARPVCC.jl's `RouteCoveringMap` (2026-12-01); the differences are the candidate stations (a
@@ -13,7 +13,7 @@ export DARPRider, DARPRouteEvent, DARPRouteColumn, DARPChoiceRow, DARPRouteMap, 
 """
     DARPRider
 
-One request of one scenario, as `DARPFormulation` sees it. Times are seconds after the
+One request of one scenario, as the DARP formulations see it. Times are seconds after the
 scenario start; station fields are compact station indices.
 
 - `row`: row of the request in `scenario.requests`; `request_id`: its `:id`
@@ -66,7 +66,7 @@ end
 """
     DARPRouteColumn
 
-A route column of `DARPFormulation`: one vehicle's events from the start station with a feasible
+A route column of the DARP formulations: one vehicle's events from the start station with a feasible
 timing, the riders it serves (sorted), each rider's `(rider, boarding station, alighting
 station)` (`assignments`, sorted by rider), its drive seconds, its passenger-weighted walking
 seconds and its cost under the formulation's weights. `id` is its position in
@@ -91,8 +91,8 @@ _darp_with_id(c::DARPRouteColumn, id::Int) =
 """
     DARPChoiceRow
 
-One station-choice (closest-assignment) row of a rider (`DARPFormulation` with `pickup_stations` or `dropoff_stations`
-= `:nearest`): `Σ_{c : the rider uses a station of farther in c} θ_c + y[near] + y[partner] <= 2`. `near` is a station
+One station-choice (closest-assignment) row of a rider (a DARP formulation with a `:nearest` side: `darp_pickup_stations`
+or `darp_dropoff_stations`): `Σ_{c : the rider uses a station of farther in c} θ_c + y[near] + y[partner] <= 2`. `near` is a station
 of the rider on the restricted side, `partner` a station of the other side with (near, partner) (or (partner, near)) a
 pair within the limits, `farther` the rider's stations on `near`'s side after it in its order (walk, then station id).
 """
@@ -160,11 +160,11 @@ _darp_column_key(c::DARPRouteColumn) = (c.scenario, c.assignments, round(c.cost;
 Riders and their station options, with an EMPTY column pool. Requires routing costs (drive
 seconds, shortest paths), a finite door-to-door limit and scenarios with a start time.
 """
-function create_darp_route_map(problem::StationSelectionProblem, formulation::DARPFormulation,
+function create_darp_route_map(problem::StationSelectionProblem, formulation::AbstractDARPFormulation,
                                data::StationSelectionData)::DARPRouteMap
-    has_routing_costs(data) || throw(ArgumentError("DARPFormulation needs routing costs (drive seconds)"))
+    has_routing_costs(data) || throw(ArgumentError("the DARP formulations need routing costs (drive seconds)"))
     isfinite(problem.door_to_door_limit_ratio) || throw(ArgumentError(
-        "DARPFormulation needs a finite door_to_door_limit_ratio (the project standard is 2.0): without it riders " *
+        "the DARP formulations need a finite door_to_door_limit_ratio (the project standard is 2.0): without it riders " *
         "have no drop-off deadline"))
     darp_starts_anywhere(formulation) || haskey(data.station_id_to_array_idx, formulation.start_station_id) ||
         throw(ArgumentError("start_station_id $(formulation.start_station_id) is not a station of the data"))
@@ -183,7 +183,7 @@ function create_darp_route_map(problem::StationSelectionProblem, formulation::DA
     choice_uses = Vector{Vector{Dict{Int, Vector{Int}}}}()
     for scenario in data.scenarios
         scenario.start_time === nothing && throw(ArgumentError(
-            "DARPFormulation needs scenarios with a start time (request times are measured from it); " *
+            "the DARP formulations need scenarios with a start time (request times are measured from it); " *
             "scenario $(scenario.label) has none"))
         reqs = scenario.requests
         has_pax = :pax in propertynames(reqs)
@@ -280,18 +280,18 @@ end
 """
     _darp_choice_rows(formulation, data, r) -> Vector{DARPChoiceRow}
 
-Rider `r`'s station-choice rows (`DARPFormulation`'s docstring): for a `:nearest` side, its stations on that side that
+Rider `r`'s station-choice rows (`AbstractDARPFormulation`'s docstring): for a `:nearest` side, its stations on that side that
 are in a pair within the limits, in order of walk (from the origin for pickups, to the destination for drop-offs), ties
 by station id; for each such station `i` but the last, one row per partner `p` of `i` (a pair within the limits),
 counting the stations after `i`. Nothing under `:any`.
 """
-function _darp_choice_rows(formulation::DARPFormulation, data::StationSelectionData, r::DARPRider)
+function _darp_choice_rows(formulation::AbstractDARPFormulation, data::StationSelectionData, r::DARPRider)
     rows = DARPChoiceRow[]
-    formulation.pickup_stations === :any && formulation.dropoff_stations === :any && return rows
+    darp_pickup_stations(formulation) === :any && darp_dropoff_stations(formulation) === :any && return rows
     W = data.walking_costs
     id = data.array_idx_to_station_id
     pairs = [(j, k) for j in r.access for k in r.egress if _darp_pair_within_limits(data, r, j, k)]
-    for (side, nearest) in ((1, formulation.pickup_stations), (2, formulation.dropoff_stations))
+    for (side, nearest) in ((1, darp_pickup_stations(formulation)), (2, darp_dropoff_stations(formulation)))
         nearest === :nearest || continue
         walk = side == 1 ? (j -> W[r.origin_idx, j]) : (j -> W[j, r.dest_idx])
         order = sort(unique(p[side] for p in pairs); by=j -> (walk(j), id[j]))

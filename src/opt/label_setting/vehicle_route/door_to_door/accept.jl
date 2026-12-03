@@ -9,7 +9,7 @@ schedules are real: `statistics["certificate_ok"]`); the harvest re-timed into c
 (`statistics["bound_valid"]`). With `beam_width > 0` a HEURISTIC call: real columns, `status =
 :time_limit`, no bound (`statistics["bound_valid"] = false`, `pricing_outcome = "heuristic"`).
 """
-function _price_door_to_door_only(problem::StationSelectionProblem, formulation::DARPFormulation,
+function _price_door_to_door_only(problem::StationSelectionProblem, formulation::AbstractDARPFormulation,
                                   mapping::DARPRouteMap, s::Int, duals::DARPDuals, settings::DARPPricingSettings)
     t0 = time()
     fleet_dual = duals.fleet

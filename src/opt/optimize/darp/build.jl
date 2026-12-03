@@ -1,5 +1,5 @@
 """
-`build_model` for `StationSelectionProblem` x `DARPFormulation`, with `CGSolver` (LP master,
+`build_model` for `StationSelectionProblem` x `AbstractDARPFormulation`, with `CGSolver` (LP master,
 greedy initial columns, columns priced by the door-to-door-only label) or `DirectMIPSolver`
 (every route enumerated, one MIP; tiny instances). One master constructor serves the CG master,
 its integer recovery and the Direct MIP, so the three cannot drift.
@@ -13,16 +13,16 @@ const _DARP_ENUMERATION_MAX_ROUTES = 5_000_000
 const _DARP_ENUMERATION_TIME_LIMIT_SEC = 3600.0
 
 """
-The door-to-door-only settings of a `CGPricingConfig`, refusing everything `DARPFormulation`
+The door-to-door-only settings of a `CGPricingConfig`, refusing everything the DARP formulations
 cannot honour (another pricer, a warm start, relaxed-cluster settings, the M3 capacity).
 """
 function _darp_pricing_settings(pricing::CGPricingConfig)
     mode = something(pricing.mode, :door_to_door_only)
     mode === :door_to_door_only || throw(ArgumentError(
-        "DARPFormulation is priced by :door_to_door_only (the default), got pricing mode $(repr(pricing.mode))"))
-    isnothing(pricing.warm_start_mode) || throw(ArgumentError("DARPFormulation has no warm-start pricer"))
-    isnothing(pricing.relaxed_cluster_count) || throw(ArgumentError("DARPFormulation has no relaxed-cluster pricer"))
-    isnothing(pricing.vehicle_capacity) || throw(ArgumentError("DARPFormulation is uncapacitated"))
+        "the DARP formulations are priced by :door_to_door_only (the default), got pricing mode $(repr(pricing.mode))"))
+    isnothing(pricing.warm_start_mode) || throw(ArgumentError("the DARP formulations have no warm-start pricer"))
+    isnothing(pricing.relaxed_cluster_count) || throw(ArgumentError("the DARP formulations have no relaxed-cluster pricer"))
+    isnothing(pricing.vehicle_capacity) || throw(ArgumentError("the DARP formulations are uncapacitated"))
     return (beam_widths=something(pricing.beam_widths, DARP_DEFAULT_BEAM_WIDTHS), beam_bucket_s=pricing.beam_bucket_s,
             retime_time_limit_sec=pricing.retime_time_limit_sec, compensated_dominance=pricing.compensated_dominance)
 end
@@ -36,7 +36,7 @@ model: `:darp_unserved`, `:darp_coverage`, `:darp_fleet`, `:darp_link` (keyed `(
 (keyed `(s, r, n)`, n indexing `mapping.choice_rows[s][r]`), `:darp_theta` and `:darp_theta_column` (pool id of each
 θ), `:darp_relaxed`.
 """
-function _darp_master(problem::StationSelectionProblem, formulation::DARPFormulation, mapping::DARPRouteMap;
+function _darp_master(problem::StationSelectionProblem, formulation::AbstractDARPFormulation, mapping::DARPRouteMap;
                       relax::Bool)
     data = problem.data
     m = Model(() -> Gurobi.Optimizer())
@@ -121,16 +121,16 @@ function _darp_stash!(m::JuMP.Model, problem, formulation, settings)
 end
 
 """
-    build_model(problem::StationSelectionProblem, formulation::DARPFormulation, solver::CGSolver) -> BuildResult
+    build_model(problem::StationSelectionProblem, formulation::AbstractDARPFormulation, solver::CGSolver) -> BuildResult
 
 The LP master seeded with the greedy initial columns (`darp_seed_columns`). Serial pricing only;
 `initial_columns` is not supported (the seeds are always made).
 """
-function build_model(problem::StationSelectionProblem, formulation::DARPFormulation, solver::CGSolver)::BuildResult
+function build_model(problem::StationSelectionProblem, formulation::AbstractDARPFormulation, solver::CGSolver)::BuildResult
     settings = _darp_pricing_settings(solver.pricing)
     isnothing(solver.initial_columns) || throw(ArgumentError(
-        "DARPFormulation makes its own greedy initial columns; CGSolver(initial_columns = ...) is not supported"))
-    solver.parallel_scenario_pricing && throw(ArgumentError("DARPFormulation prices scenarios serially"))
+        "the DARP formulations make their own greedy initial columns; CGSolver(initial_columns = ...) is not supported"))
+    solver.parallel_scenario_pricing && throw(ArgumentError("the DARP formulations price scenarios serially"))
     mapping = create_darp_route_map(problem, formulation, problem.data)
     ids = add_darp_route_columns!(mapping, darp_seed_columns(problem, formulation, mapping))
     mapping.cg.seed_columns = length(ids)
@@ -142,16 +142,16 @@ function build_model(problem::StationSelectionProblem, formulation::DARPFormulat
 end
 
 """
-    build_model(problem::StationSelectionProblem, formulation::DARPFormulation, solver::DirectMIPSolver) -> BuildResult
+    build_model(problem::StationSelectionProblem, formulation::AbstractDARPFormulation, solver::DirectMIPSolver) -> BuildResult
 
 Every route enumerated (`enumerate_darp_route_columns`), the master as one MIP. Throws when the
 enumeration hits its budget (`_DARP_ENUMERATION_MAX_ROUTES`, `_DARP_ENUMERATION_TIME_LIMIT_SEC`).
 """
-function build_model(problem::StationSelectionProblem, formulation::DARPFormulation, solver::DirectMIPSolver)::BuildResult
+function build_model(problem::StationSelectionProblem, formulation::AbstractDARPFormulation, solver::DirectMIPSolver)::BuildResult
     mapping = create_darp_route_map(problem, formulation, problem.data)
     columns, stats = enumerate_darp_route_columns(problem, formulation, mapping;
         max_routes=_DARP_ENUMERATION_MAX_ROUTES, time_limit_sec=_DARP_ENUMERATION_TIME_LIMIT_SEC)
-    stats["enumeration_truncated"] && error("DARPFormulation: the route enumeration hit its budget " *
+    stats["enumeration_truncated"] && error("$(nameof(typeof(formulation))): the route enumeration hit its budget " *
         "($(stats["enumeration_routes"]) routes, $(round(stats["enumeration_sec"]; digits=1)) s); the instance is " *
         "too large for DirectMIPSolver")
     add_darp_route_columns!(mapping, columns)

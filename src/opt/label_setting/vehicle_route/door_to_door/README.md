@@ -1,4 +1,4 @@
-<!-- Ported from DARPVCC.jl (2026-12-01) for DARPFormulation; restructured with it on 2026-12-02. Differences: `DARPPricingData` replaces `ContinuousPricingData` and carries the access and egress costs per option and pair, including the linking duals (-μ) of the station each rider uses; there is no ride-time limit, so the ArgumentError check "R >= D - e" is gone; conventional dominance is an option (`compensated_dominance = false`). -->
+<!-- Ported from DARPVCC.jl (2026-12-01) for the DARP formulations; restructured with it on 2026-12-02. Differences: `DARPPricingData` replaces `ContinuousPricingData` and carries the access and egress costs per option and pair, including the linking duals (-μ) of the station each rider uses; there is no ride-time limit, so the ArgumentError check "R >= D - e" is gone; conventional dominance is an option (`compensated_dominance = false`). -->
 
 # Door-to-door limit only (`pricer = :door_to_door_only`)
 

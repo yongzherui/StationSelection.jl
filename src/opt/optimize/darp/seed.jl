@@ -1,5 +1,5 @@
 """
-The greedy initial columns of `DARPFormulation`'s CG master (as DARPVCC.jl's `seed.jl`, in
+The greedy initial columns of the DARP formulations' CG master (as DARPVCC.jl's `seed.jl`, in
 continuous time): with an empty master every rider's dual is the rejection penalty, every route
 looks hugely profitable and the first pricing round is by far the most expensive (DARPVCC profile
 2026-11-24: ~99% of a window's time).
@@ -51,7 +51,7 @@ end
 
 The greedy chains and single-rider routes of every scenario (ids still to be assigned).
 """
-function darp_seed_columns(problem::StationSelectionProblem, formulation::DARPFormulation,
+function darp_seed_columns(problem::StationSelectionProblem, formulation::AbstractDARPFormulation,
                            mapping::DARPRouteMap)::Vector{DARPRouteColumn}
     columns = DARPRouteColumn[]
     for s in eachindex(mapping.riders)

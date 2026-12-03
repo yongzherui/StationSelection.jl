@@ -48,7 +48,7 @@ pricer when the heuristic round exhausts. It requires `relaxed_cluster_count`.
 the compensated reward-difference dominance rule or the older plain subset rule. It
 applies to the base route-covering pricer and to joint-routing `:exact`,
 `:station_simple`, and `:darp_modified`; `:darp` has no compensated variant. For
-`:door_to_door_only` (`DARPFormulation`), `true` is the capped test and `false` conventional
+`:door_to_door_only` (the DARP formulations), `true` is the capped test and `false` conventional
 dominance (owner 2026-12-02, for an A/B): item by item, every rider's credited reward no higher
 and record as cheap, then reduced cost (`label_setting/vehicle_route/door_to_door/README.md`).
 
@@ -124,9 +124,9 @@ n=30/40, 11 inner rounds at worst), then reinstated in 3767740 once n=40 seed 42
 all 64 mask bits. See
 `label_setting/joint_routing_assignment/relaxed_cluster/README.md`.
 
-`:door_to_door_only` (2026-12-01) is `DARPFormulation`'s pricer (and its default): the
+`:door_to_door_only` (2026-12-01) is the DARP formulations' pricer (and their default): the
 door-to-door-only label ported from DARPVCC.jl (`label_setting/vehicle_route/`). No other
-formulation offers it, and `DARPFormulation` offers no other. Three settings are read by it alone
+formulation offers it, and the DARP formulations offer no other. Three settings are read by it alone
 (a non-default value with any other mode is an error):
 - `beam_widths` (default `nothing` = `DARP_DEFAULT_BEAM_WIDTHS`, `[4, 16]`): the heuristic beam
   searches tried, in turn, before the exact search in every iteration (`Int[]`: exact only);
@@ -284,11 +284,11 @@ struct CGPricingConfig
             "$(relaxed_cluster_aligned_subset_max)",
         ))
         warm_start_mode === :door_to_door_only && throw(ArgumentError(
-            "warm_start_mode=:door_to_door_only: DARPFormulation has one pricer, there is nothing to hand off to"))
+            "warm_start_mode=:door_to_door_only: the DARP formulations have one pricer, there is nothing to hand off to"))
         if mode !== :door_to_door_only
             (isnothing(beam_widths) && beam_bucket_s == 60.0 && retime_time_limit_sec == 10.0) || throw(ArgumentError(
                 "beam_widths, beam_bucket_s and retime_time_limit_sec are read only by mode=:door_to_door_only " *
-                "(DARPFormulation), got mode=$(repr(mode))"))
+                "(the DARP formulations), got mode=$(repr(mode))"))
         end
         isnothing(beam_widths) || all(>(0), beam_widths) ||
             throw(ArgumentError("beam_widths must be positive, got $(beam_widths)"))

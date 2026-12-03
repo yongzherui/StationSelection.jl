@@ -232,7 +232,7 @@ function _stash_joint_routing_assignment_subproblem_pricing!(
     # `:benders_subproblem_scenario`, not by this key.
     m[:aggregate_od_route_formulation] = monolith
     pricing.mode === :door_to_door_only && throw(ArgumentError(
-        "pricing mode :door_to_door_only belongs to DARPFormulation, not Joint LAR"))
+        "pricing mode :door_to_door_only belongs to the DARP formulations, not Joint LAR"))
     m[:joint_routing_assignment_pricing_mode] = something(pricing.mode, :exact)
     m[:joint_routing_assignment_compensated_dominance] = pricing.compensated_dominance
     m[:joint_routing_assignment_relaxed_cluster_guide_routes] = pricing.relaxed_cluster_guide_routes

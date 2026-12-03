@@ -1,5 +1,5 @@
 """
-The pricing interface of `DARPFormulation`'s route pricer: the settings of one call, the result,
+The pricing interface of the DARP formulations' route pricer: the settings of one call, the result,
 and the entry point. The pricer only searches the route universe the formulation defines (the
 one `enumerate_darp_route_columns` builds), so its answer is the master's minimum reduced cost
 over that universe.
@@ -77,9 +77,9 @@ _darp_bound_valid(res::DARPPricingResult) =
 
 Minimum-reduced-cost route of scenario `s` under `duals::DARPDuals` (rider indices as in
 `mapping.riders[s]`), by the door-to-door-only search. Refuses formulations with a ride-time limit
-(there is none in `DARPFormulation`).
+(there is none in the DARP formulations).
 """
-function price_darp_routes(problem::StationSelectionProblem, formulation::DARPFormulation, mapping::DARPRouteMap,
+function price_darp_routes(problem::StationSelectionProblem, formulation::AbstractDARPFormulation, mapping::DARPRouteMap,
                            s::Int, duals::DARPDuals; settings::DARPPricingSettings=DARPPricingSettings())
     length(duals.coverage) == length(mapping.riders[s]) ||
         throw(ArgumentError("need one coverage dual per rider of scenario $s"))

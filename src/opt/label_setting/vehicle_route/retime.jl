@@ -153,7 +153,7 @@ Re-time one stop sequence `route = [(vertex, C), ...]` exactly; `column` is the 
 `:mip_time_limit`, `:mip_no_solution`, with `_repaired` appended when the oracle rejected the MIP's
 choice. With `mip = false` a rejected fast-path choice is repaired greedily (`:greedy_repaired`).
 """
-function _retime_route(data::DARPPricingData, problem::StationSelectionProblem, formulation::DARPFormulation,
+function _retime_route(data::DARPPricingData, problem::StationSelectionProblem, formulation::AbstractDARPFormulation,
                        mapping::DARPRouteMap, ctx::DARPRouteContext, route::Vector{Tuple{Int, Float64}},
                        time_limit_sec::Float64; mip::Bool=true, source::String="exact")
     seq = [v for (v, _) in route]
@@ -186,7 +186,7 @@ function _retime_route(data::DARPPricingData, problem::StationSelectionProblem, 
 end
 
 """The shortcut route of a feasible choice as a `DARPRouteColumn` (earliest timing by the oracle)."""
-function _retime_column(data::DARPPricingData, formulation::DARPFormulation, mapping::DARPRouteMap,
+function _retime_column(data::DARPPricingData, formulation::AbstractDARPFormulation, mapping::DARPRouteMap,
                         ctx::DARPRouteContext, seq::Vector{Int}, chosen::Dict{Int, Tuple{Int, Int, Int}},
                         source::String)
     s = data.scenario
@@ -209,7 +209,7 @@ A `DARPRouteColumn` from timed events: drive over the visited stations from the 
 (consecutive equal stations add nothing), walking and cost under the formulation, assignments.
 """
 function _darp_column_from_events(s::Int, events::Vector{DARPRouteEvent}, rd::Vector{DARPRider},
-                                  ctx::DARPRouteContext, formulation::DARPFormulation, source::String)
+                                  ctx::DARPRouteContext, formulation::AbstractDARPFormulation, source::String)
     drive = 0.0
     prev = ctx.start_station_idx
     board = Dict{Int, Int}()

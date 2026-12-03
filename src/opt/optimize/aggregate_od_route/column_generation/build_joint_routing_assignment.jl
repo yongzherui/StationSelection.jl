@@ -229,7 +229,7 @@ function _build_joint_routing_assignment_model(
     # passes no config and lands on `:exact`, which is inert there: it enumerates its pool
     # up front and never prices.
     pricing.mode === :door_to_door_only && throw(ArgumentError(
-        "pricing mode :door_to_door_only belongs to DARPFormulation, not Joint LAR"))
+        "pricing mode :door_to_door_only belongs to the DARP formulations, not Joint LAR"))
     cap = formulation.vehicle_capacity
     if isnothing(cap)
         pricing.mode === :exact_capacitated && throw(ArgumentError(

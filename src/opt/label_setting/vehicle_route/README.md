@@ -1,6 +1,6 @@
 # `label_setting/vehicle_route/`
 
-The column search of `DARPFormulation` (whole vehicle routes, riders with request times), ported from DARPVCC.jl's
+The column search of the DARP formulations (`AbstractDARPFormulation`) (whole vehicle routes, riders with request times), ported from DARPVCC.jl's
 `label_setting/vehicle_route/` on 2026-12-01 (its door-to-door-only pricer; the candidate-departure pricer, needed only
 when a ride-time limit binds, was not ported). Shares nothing with `joint_routing_assignment/` (Joint LAR's pricers).
 

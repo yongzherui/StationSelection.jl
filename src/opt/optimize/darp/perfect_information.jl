@@ -1,5 +1,5 @@
 """
-Solving `PerfectInformationFormulation`: every scenario alone as a one-scenario `DARPFormulation`, added up.
+Solving `PerfectInformationFormulation`: every scenario alone as a one-scenario DARP formulation (`formulation.darp`), added up.
 With a `y_s` per scenario the scenarios share no variable and no row, so this IS the model's
 optimum (no decomposition error); it is also why there is no `build_model` for it.
 """
@@ -10,7 +10,7 @@ export PerfectInformationResult, restrict_scenarios, perfect_information_plan, p
     PerfectInformationResult
 
 What `run_opt(problem, ::PerfectInformationFormulation, solver)` returns. Scenario `s` of `problem` is
-`scenario_problems[s]` (the same problem with only that scenario), solved as a `DARPFormulation`
+`scenario_problems[s]` (the same problem with only that scenario), solved as `formulation.darp`
 into `scenario_results[s]`, an ordinary `OptResult` (`darp_plan`, `darp_selected_station_ids`
 and `verify_darp_plan` apply to it with `scenario_problems[s]`).
 
@@ -62,7 +62,7 @@ end
     run_opt(problem::StationSelectionProblem, formulation::PerfectInformationFormulation, solver)
         -> PerfectInformationResult
 
-Solve every scenario of `problem` alone, as `DARPFormulation` (`formulation.darp`) with `solver`
+Solve every scenario of `problem` alone, as `formulation.darp` with `solver`
 (`CGSolver`, or `DirectMIPSolver` on tiny instances), and add them up. Logs one line per scenario
 unless `solver.config.silent`.
 """
@@ -103,7 +103,7 @@ end
 function build_model(problem::StationSelectionProblem, formulation::PerfectInformationFormulation,
                      solver::AbstractSolver)
     throw(ArgumentError("PerfectInformationFormulation has no single model to build: run_opt solves each scenario " *
-                        "alone as a DARPFormulation"))
+                        "alone as its DARP formulation"))
 end
 
 """

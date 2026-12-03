@@ -1,4 +1,4 @@
-# PerfectInformationFormulation (2026-12-03): DARPFormulation with a station set per scenario. Checked against brute
+# PerfectInformationFormulation (2026-12-03): a DARP formulation (here DARPVCCFormulation) with a station set per scenario. Checked against brute
 # force: each scenario's best set over every k-subset of the candidates. Uses test_darp_formulation.jl's instance and
 # helpers (darp_test_data, DARP_TEST_FORM, darp_test_problem, darp_cg, darp_subsets, darp_enumerated_lp): include it
 # first.
@@ -13,16 +13,17 @@
     @test length(cand) == 8 && S == 3
 
     @testset "constructors and argument checks" begin
-        f = PerfectInformationFormulation(drive_time_weight=1.0, walk_cost_weight=0.01, rejection_penalty=1.0e4,
-                                          n_vehicles=2, start_station_id=100, pickup_deadline_s=600.0,
-                                          pickup_stations=:any, dropoff_stations=:any)
-        for name in fieldnames(DARPFormulation)
+        f = PerfectInformationFormulation(DARPVCCFormulation(drive_time_weight=1.0, walk_cost_weight=0.01,
+                                          rejection_penalty=1.0e4, n_vehicles=2, start_station_id=100,
+                                          pickup_deadline_s=600.0))
+        for name in fieldnames(DARPVCCFormulation)
             @test getfield(f.darp, name) == getfield(DARP_TEST_FORM, name)
         end
-        @test_throws ArgumentError PerfectInformationFormulation(drive_time_weight=1.0, walk_cost_weight=0.01,
-                                                                 rejection_penalty=1.0, n_vehicles=0,
-                                                                 start_station_id=100, pickup_deadline_s=600.0,
-                                                                 pickup_stations=:any, dropoff_stations=:any)
+        @test_throws MethodError PerfectInformationFormulation(drive_time_weight=1.0, walk_cost_weight=0.01,
+                                                               rejection_penalty=1.0e4, n_vehicles=2,
+                                                               start_station_id=100, pickup_deadline_s=600.0)
+        @test PerfectInformationFormulation(DARPFormulation(drive_time_weight=1.0, walk_cost_weight=0.01,
+            rejection_penalty=1.0e4, n_vehicles=2, start_station_id=100, pickup_deadline_s=600.0)).darp isa DARPFormulation
         @test_throws ArgumentError StationSelection.build_model(problem, form, DirectMIPSolver())
         @test_throws ArgumentError restrict_scenarios(data, [S + 1])
         one = restrict_scenarios(data, [2])
@@ -62,7 +63,7 @@
             @test direct.objective_value <= darp_station_set_recourse(problem, DARP_TEST_FORM, DirectMIPSolver(),
                                                                       T).objective_value + 1e-6
         end
-        # one scenario: the same model as DARPFormulation
+        # one scenario: the same model as DARPVCCFormulation
         p1 = darp_test_problem(restrict_scenarios(data, [2]), k)
         @test isapprox(run_opt(p1, form, DirectMIPSolver()).objective_value,
                        run_opt(p1, DARP_TEST_FORM, DirectMIPSolver()).objective_value; rtol=1e-9)

@@ -149,7 +149,7 @@ end
     cg_extra_metadata(build_result, mapping, m) -> Dict{String, Any}
 
 Optional hook: formulation-specific keys merged into the result's metadata when the loop ends
-(before integer recovery). `DARPFormulation` reports its Lagrangian bound (`cg_lp_lower_bound`)
+(before integer recovery). The DARP formulations report their Lagrangian bound (`cg_lp_lower_bound`)
 and its pricing rounds here. Default: nothing extra.
 """
 cg_extra_metadata(build_result::BuildResult, mapping, m::JuMP.Model) = Dict{String, Any}()

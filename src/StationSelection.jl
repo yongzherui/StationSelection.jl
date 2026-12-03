@@ -116,9 +116,10 @@ include("opt/formulations/aggregate_od_route/joint_routing_assignment/master.jl"
 include("opt/formulations/aggregate_od_route/joint_routing_assignment/benders_subproblem.jl")
 include("opt/formulations/aggregate_od_route/joint_routing_assignment/unions.jl")
 include("opt/formulations/aggregate_od_route/feasibility.jl")
-# DARPFormulation: station location with the offline DARP as second stage (2026-12-01).
+# The DARP formulations (AbstractDARPFormulation): station location with the offline DARP as second stage (2026-12-01);
+# DARPVCCFormulation, DARPVCCPickupFormulation, DARPVCCDropoffFormulation, DARPFormulation (station choice, 2026-12-03).
 include("opt/formulations/darp.jl")
-# PerfectInformationFormulation: DARPFormulation with a station set per scenario (2026-12-03).
+# PerfectInformationFormulation: a DARP formulation with a station set per scenario (2026-12-03).
 include("opt/formulations/perfect_information.jl")
 
 # Clustering OD map (depends on AbstractClusteringTwoStageODFormulation)
@@ -133,7 +134,7 @@ include("data/maps/clustering_base_map.jl")
 # Aggregate OD route OD map for AggregateODRouteProblem
 include("data/maps/aggregate_od_route_map.jl")
 
-# DARPFormulation's map (riders, linking keys, route pool)
+# The DARP formulations' map (riders, linking keys, choice rows, route pool)
 include("data/maps/darp_route_map.jl")
 
 # Model-to-map dispatch
@@ -145,7 +146,7 @@ include("opt/constraints.jl")
 include("opt/objective.jl")
 include("opt/optimize.jl")
 
-# DARPFormulation: the door-to-door-only route pricer ported from DARPVCC.jl (label_setting/vehicle_route/,
+# The DARP formulations: the door-to-door-only route pricer ported from DARPVCC.jl (label_setting/vehicle_route/,
 # load order bottom-up: data, timing, search helpers, re-timing, enumeration, the call's settings and result,
 # then the label files) and its build / CG hooks / plan reading (optimize/darp/).
 include("opt/label_setting/vehicle_route/pricing_data.jl")

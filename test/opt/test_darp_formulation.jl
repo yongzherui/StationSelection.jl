@@ -1,6 +1,6 @@
-# DARPFormulation (2026-12-01): station location with the offline DARP as second stage, priced by the door-to-door-only
-# label ported from DARPVCC.jl. Every check is against brute force: the exhaustive route enumeration and, for the integer
-# optimum, every station set of size k.
+# DARPVCCFormulation (2026-12-01; named DARPFormulation until 2026-12-03): station location with the offline DARP as
+# second stage, priced by the door-to-door-only label ported from DARPVCC.jl. Every check is against brute force: the
+# exhaustive route enumeration and, for the integer optimum, every station set of size k.
 using Random
 
 """All `k`-subsets of `xs` (the lab's selection env has no Combinatorics)."""
@@ -48,9 +48,8 @@ function darp_test_data(; n_scen::Int=3, n_riders::Int=3, seed::Int=7)
     return create_station_selection_data(stations, reqs, walk; routing_costs=drive, scenarios=scenarios)
 end
 
-const DARP_TEST_FORM = DARPFormulation(drive_time_weight=1.0, walk_cost_weight=0.01, rejection_penalty=1.0e4,
-                                       n_vehicles=2, start_station_id=100, pickup_deadline_s=600.0,
-                                       pickup_stations=:any, dropoff_stations=:any)
+const DARP_TEST_FORM = DARPVCCFormulation(drive_time_weight=1.0, walk_cost_weight=0.01, rejection_penalty=1.0e4,
+                                       n_vehicles=2, start_station_id=100, pickup_deadline_s=600.0)
 darp_test_problem(data, k) = StationSelectionProblem(data, k; walking_limit_s=300.0, door_to_door_limit_ratio=2.0)
 darp_cg(; recover=false, kw...) = CGSolver(; recover_integer_solution=recover, pricing_time_limit_sec=60.0,
                                            certifying_pricing_time_limit_sec=600.0, kw...)
@@ -65,7 +64,7 @@ function darp_enumerated_lp(problem)
     return objective_value(b.model)
 end
 
-@testset "DARPFormulation" begin
+@testset "DARPVCCFormulation" begin
     data = darp_test_data()
     k = 4
     problem = darp_test_problem(data, k)
@@ -309,8 +308,7 @@ end
         joint = AggregateODRouteJointRoutingAssignmentFormulation(pickup_deadline_s=600.0)
         @test_throws ArgumentError StationSelection.build_model(problem, joint,
             CGSolver(pricing=CGPricingConfig(mode=:door_to_door_only)))
-        @test_throws ArgumentError DARPFormulation(drive_time_weight=1.0, walk_cost_weight=0.01, rejection_penalty=1.0,
-                                                   n_vehicles=0, start_station_id=100, pickup_deadline_s=600.0,
-                                                   pickup_stations=:any, dropoff_stations=:any)
+        @test_throws ArgumentError DARPVCCFormulation(drive_time_weight=1.0, walk_cost_weight=0.01, rejection_penalty=1.0,
+                                                   n_vehicles=0, start_station_id=100, pickup_deadline_s=600.0)
     end
 end

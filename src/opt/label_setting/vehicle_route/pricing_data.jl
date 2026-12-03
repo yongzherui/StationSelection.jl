@@ -3,7 +3,7 @@ export DARPDuals, darp_column_reduced_cost
 """
 The real-valued instance of one scenario that the door-to-door-only search, exact re-timing and
 the greedy seeds read (ported from DARPVCC.jl's `ContinuousPricingData`, 2026-12-01). No time
-grid: every time is in seconds. No ride-time limit (see `DARPFormulation`).
+grid: every time is in seconds. No ride-time limit (see `AbstractDARPFormulation`).
 
 Vertices `1:n_vertices` are the candidate stations (`is_stop`), then the start station if it is
 not a candidate. Riders are the scenario's riders with at least one usable (pickup option,
@@ -52,7 +52,7 @@ end
 """
     DARPDuals(coverage, link, fleet)
 
-The duals of one scenario's rows in the `DARPFormulation` master: `coverage[r] >= 0` per rider,
+The duals of one scenario's rows in a DARP formulation's master: `coverage[r] >= 0` per rider,
 `link[(r, station_idx)] <= 0` per linking row (missing = 0), `fleet <= 0`.
 """
 struct DARPDuals
@@ -80,7 +80,7 @@ Per rider, pickup options with window `[e, l]` and pairs with drop-off deadline 
 `ρ = π - α - γ > 0`. Every filter is a necessary condition (board >= e, ride >= stop-to-stop
 drive). Riders no route can serve (`mapping.unservable[s]`) are left out.
 """
-function _darp_pricing_data(problem::StationSelectionProblem, formulation::DARPFormulation,
+function _darp_pricing_data(problem::StationSelectionProblem, formulation::AbstractDARPFormulation,
                             mapping::DARPRouteMap, s::Int, duals::DARPDuals)::DARPPricingData
     data = problem.data
     vertex_station = copy(mapping.candidate_indices)
@@ -106,7 +106,7 @@ function _darp_pricing_data(problem::StationSelectionProblem, formulation::DARPF
     for i in 1:nv, j in 1:nv
         (i == j || vertex_station[i] == 0 || vertex_station[j] == 0) && continue
         (isfinite(drive[i, j]) && drive[i, j] > 0) || throw(ArgumentError(
-            "DARPFormulation pricing needs finite positive drive times between different stations " *
+            "DARP formulation pricing needs finite positive drive times between different stations " *
             "(stations $(vertex_station[i]) -> $(vertex_station[j]): $(drive[i, j]))"))
     end
     w = formulation.walk_cost_weight

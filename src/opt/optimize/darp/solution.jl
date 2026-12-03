@@ -1,5 +1,5 @@
 """
-Reading a `DARPFormulation` result: the built stations, the plan (stops and riders tables, as
+Reading a DARP formulation result: the built stations, the plan (stops and riders tables, as
 DARPVCC.jl's `extract_plan`), an independent check of a plan from the data alone
 (`verify_darp_plan`), and the recourse value of a given station set (`darp_station_set_recourse`).
 """
@@ -7,14 +7,14 @@ DARPVCC.jl's `extract_plan`), an independent check of a plan from the data alone
 export darp_selected_station_ids, darp_plan, verify_darp_plan, darp_plan_objective
 export restrict_candidate_stations, darp_station_set_recourse
 
-"""Station ids with `y > 0.5` in a solved `DARPFormulation` model (the built stations of an integer solution)."""
+"""Station ids with `y > 0.5` in a solved DARP formulation model (the built stations of an integer solution)."""
 darp_selected_station_ids(result::OptResult)::Vector{Int} =
     sort([result.mapping.array_idx_to_station_id[j] for j in eachindex(result.model[:y]) if value(result.model[:y][j]) > 0.5])
 
 """
     darp_plan(result) -> (stops::DataFrame, riders::DataFrame)
 
-The plan of an INTEGER `DARPFormulation` solution (Direct MIP, or CG with integer recovery): one
+The plan of an INTEGER DARP formulation solution (Direct MIP, or CG with integer recovery): one
 vehicle per driven column (`θ > 0.5`), numbered per scenario. A rider covered by two driven
 columns rides the first; its events in the others become `"travel"` rows (the vehicle still
 drives there), so `darp_plan_objective` is then below the MIP objective by that rider's
@@ -84,7 +84,7 @@ The objective of a plan from the plan alone: `drive_time_weight` x vehicle drive
 from the start station (none with `start_station_id = :any`), travel rows included) + `walk_cost_weight` x walked passenger-seconds +
 `rejection_penalty` x unserved requests (per request, whatever its passengers; owner 2026-12-03).
 """
-function darp_plan_objective(plan, problem::StationSelectionProblem, formulation::DARPFormulation)::Float64
+function darp_plan_objective(plan, problem::StationSelectionProblem, formulation::AbstractDARPFormulation)::Float64
     data = problem.data
     idx(id) = data.station_id_to_array_idx[id]
     drive = 0.0
@@ -114,12 +114,12 @@ at most `n_vehicles` vehicles; boarding and alighting at built stations, differe
 the walking limit; assumption (A3): no boarding where walk(a, d) < walk(o, a) and no alighting where
 walk(o, e) <= walk(e, d), with both walks within the limit; event times >= previous + drive (from the start station at 0; no first drive with `start_station_id = :any`); board >= request
 time + access walk and <= request time + pickup deadline; alight + egress walk <= request time +
-door-to-door ratio x drive(o, d); nobody left on board; station choice (`formulation.pickup_stations`,
-`dropoff_stations` = `:nearest`): the rider boards (alights) at its nearest built station on that side among those in a
+door-to-door ratio x drive(o, d); nobody left on board; station choice (each `:nearest` side,
+`darp_pickup_stations` / `darp_dropoff_stations`): the rider boards (alights) at its nearest built station on that side among those in a
 pair within the limits (recomputed here from the built set, walking and drive times). With `objective_value`: the
 plan's objective (`darp_plan_objective`) equals it (relative 1e-6).
 """
-function verify_darp_plan(plan, problem::StationSelectionProblem, formulation::DARPFormulation,
+function verify_darp_plan(plan, problem::StationSelectionProblem, formulation::AbstractDARPFormulation,
                           built_station_ids::AbstractVector{<:Integer}; objective_value::Union{Nothing, Real}=nothing,
                           tol::Float64=1e-6)
     data = problem.data
@@ -129,7 +129,7 @@ function verify_darp_plan(plan, problem::StationSelectionProblem, formulation::D
     length(built) == problem.k || error("verify_darp_plan: $(length(built)) built stations, k = $(problem.k)")
     built_idx = sort([idx(id) for id in built])
     sid = data.array_idx_to_station_id
-    choice = formulation.pickup_stations === :nearest || formulation.dropoff_stations === :nearest
+    choice = darp_pickup_stations(formulation) === :nearest || darp_dropoff_stations(formulation) === :nearest
     errs = String[]
     for (s, scenario) in enumerate(data.scenarios)
         reqs = Dict(Int(row.id) => row for row in eachrow(scenario.requests))
@@ -197,15 +197,15 @@ function verify_darp_plan(plan, problem::StationSelectionProblem, formulation::D
                 within = (j, k) -> j != k && release + W[o, j] <= release + formulation.pickup_deadline_s + 1e-9 &&
                     release + W[o, j] + T[j, k] <= release + problem.door_to_door_limit_ratio * T[o, dd] - W[k, dd] + 1e-9
                 prs = [(j, k) for j in acc for k in egr if within(j, k)]
-                if formulation.pickup_stations === :nearest && !isempty(prs)
+                if darp_pickup_stations(formulation) === :nearest && !isempty(prs)
                     jn = argmin(j -> (W[o, j], sid[j]), unique(first.(prs)))
-                    a == jn || push!(errs, "$tag: boards at station $(sid[a]), but pickup_stations = :nearest: its " *
-                                           "nearest built pickup station within the limits is $(sid[jn])")
+                    a == jn || push!(errs, "$tag: boards at station $(sid[a]), but $(nameof(typeof(formulation))) takes the " *
+                                           "nearest built pickup station within the limits, $(sid[jn])")
                 end
-                if formulation.dropoff_stations === :nearest && !isempty(prs)
+                if darp_dropoff_stations(formulation) === :nearest && !isempty(prs)
                     kn = argmin(k -> (W[k, dd], sid[k]), unique(last.(prs)))
-                    e == kn || push!(errs, "$tag: alights at station $(sid[e]), but dropoff_stations = :nearest: its " *
-                                           "nearest built drop-off station within the limits is $(sid[kn])")
+                    e == kn || push!(errs, "$tag: alights at station $(sid[e]), but $(nameof(typeof(formulation))) takes the " *
+                                           "nearest built drop-off station within the limits, $(sid[kn])")
                 end
             end
         end
@@ -242,7 +242,7 @@ The recourse value of a FIXED station set: the same problem with the candidates 
 `station_ids` and `k = length(station_ids)` (so `y = 1` on exactly those), solved by `solver`.
 With the set fixed the model is DARPVCC.jl's `RouteCoveringFormulation` on it (the offline DARP).
 """
-function darp_station_set_recourse(problem::StationSelectionProblem, formulation::DARPFormulation,
+function darp_station_set_recourse(problem::StationSelectionProblem, formulation::AbstractDARPFormulation,
                                    solver::AbstractSolver, station_ids::AbstractVector{<:Integer})::OptResult
     ids = sort(unique(Int.(station_ids)))
     data = restrict_candidate_stations(problem.data, ids)
