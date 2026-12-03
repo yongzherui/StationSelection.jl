@@ -265,6 +265,36 @@ end
         @test length(cand) == 8
     end
 
+    @testset "scenarios priced on all threads (as Joint LAR): LP = enumerated LP" begin
+        d6 = darp_test_data(; n_scen=6, seed=11)
+        p6 = darp_test_problem(d6, k)
+        lp6 = darp_enumerated_lp(p6)
+        for solver in (darp_cg(), darp_cg(parallel_scenario_pricing=true))    # the flag no longer refused, no effect
+            r = run_opt(p6, DARP_TEST_FORM, solver)
+            @test r.metadata["cg_converged"]
+            @test isapprox(r.objective_value, lp6; rtol=1e-7)
+            @test isapprox(r.metadata["cg_lp_lower_bound"], lp6; rtol=1e-7)
+            priced = count(s -> length(r.mapping.unservable[s]) < length(r.mapping.riders[s]), eachindex(r.mapping.riders))
+            rounds = r.metadata["darp_pricing_rounds"]
+            @test priced >= 2
+            @test all(row.workers == max(1, min(Threads.nthreads(), priced)) for row in rounds)
+            @test all(length(row.calls) == priced && issorted([c.scenario for c in row.calls]) for row in rounds)
+        end
+        @info "DARP pricing: $(Threads.nthreads()) Julia threads"
+        # the re-timing MIP's Gurobi environments: one per concurrent holder, each back in the pool afterwards
+        envs = Channel{Any}(Inf)
+        @sync for _ in 1:3
+            Threads.@spawn StationSelection._with_retime_env() do env
+                put!(envs, env)
+                sleep(0.5)
+            end
+        end
+        close(envs)
+        held = collect(envs)
+        @test length(unique(objectid, held)) == 3
+        @test all(e -> any(x -> x === e, StationSelection._RETIME_ENVS), held)
+    end
+
     @testset "integer optimum = best fixed set; plans verify" begin
         direct = run_opt(problem, DARP_TEST_FORM, DirectMIPSolver())
         @test direct.termination_status == SOLVE_OPTIMAL

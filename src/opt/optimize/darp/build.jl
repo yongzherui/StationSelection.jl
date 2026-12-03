@@ -123,14 +123,14 @@ end
 """
     build_model(problem::StationSelectionProblem, formulation::AbstractDARPFormulation, solver::CGSolver) -> BuildResult
 
-The LP master seeded with the greedy initial columns (`darp_seed_columns`). Serial pricing only;
-`initial_columns` is not supported (the seeds are always made).
+The LP master seeded with the greedy initial columns (`darp_seed_columns`). Pricing runs the
+scenarios on all Julia threads, as Joint LAR's does, whatever `parallel_scenario_pricing` says
+(`_darp_pricing_round`); `initial_columns` is not supported (the seeds are always made).
 """
 function build_model(problem::StationSelectionProblem, formulation::AbstractDARPFormulation, solver::CGSolver)::BuildResult
     settings = _darp_pricing_settings(solver.pricing)
     isnothing(solver.initial_columns) || throw(ArgumentError(
         "the DARP formulations make their own greedy initial columns; CGSolver(initial_columns = ...) is not supported"))
-    solver.parallel_scenario_pricing && throw(ArgumentError("the DARP formulations price scenarios serially"))
     mapping = create_darp_route_map(problem, formulation, problem.data)
     ids = add_darp_route_columns!(mapping, darp_seed_columns(problem, formulation, mapping))
     mapping.cg.seed_columns = length(ids)

@@ -4,7 +4,9 @@
 Each iteration prices with the beam searches of `CGPricingConfig.beam_widths` in turn (default
 4, 16; heuristics, no bound); the first that finds an improving column prices the iteration.
 Only when none does, the exact search runs, the round's budget split across scenarios; only an
-exact round can set `:label_setting_pricing_exhausted` (the loop's certificate). A certifying
+exact round can set `:label_setting_pricing_exhausted` (the loop's certificate). Every round
+prices the scenarios on all Julia threads (`julia --threads`), as Joint LAR's pricer does
+(`label_setting/round.jl`); `_darp_pricing_round` gives the budget rule. A certifying
 re-price (budget above `pricing_time_limit_sec`) skips the beams: they already failed on these
 duals. Every exact round whose scenario bounds are all valid updates the Lagrangian bound
 `z + n_vehicles x Σ_s min(0, min reduced cost_s)` (each scenario's columns sum to at most
@@ -39,29 +41,57 @@ function extract_duals(build_result::BuildResult, mapping::DARPRouteMap, m::JuMP
 end
 
 """
-One pricing round over every scenario at `beam_width` (0 = exact), the budget split equally
-across scenarios with the remainder re-divided before each. Returns the improving columns
-(best first) and `(min_rc, all_exact, bound_valid, calls)`.
+One pricing round over every scenario at `beam_width` (0 = exact). Returns the improving columns
+(best first) and `(min_rc, all_exact, bound_valid, calls, workers)`.
+
+The scenarios are priced concurrently, as Joint LAR's pricer does (`label_setting/round.jl`):
+`workers = min(Threads.nthreads(), scenarios to price)` tasks each take the next scenario from a
+shared counter (DARPVCC.jl's work queue), so a hard scenario holds one thread while the others
+move on. A call's budget is the round's remaining wall time x `min(1, workers / scenarios not yet
+started)`: no call runs past the round's `time_limit_sec`, every scenario gets at least its share
+of what is left, and slack left by fast scenarios goes to the later ones. With one thread this is
+the serial rule (the remainder re-divided equally before each scenario); with at least as many
+threads as scenarios every scenario gets the whole round, as in Joint LAR. The results are
+assembled in scenario order, so the columns and records do not depend on which thread priced what.
 """
 function _darp_pricing_round(problem, formulation, mapping::DARPRouteMap, duals::Vector{DARPDuals}, solver::CGSolver,
                              time_limit_sec::Real, beam_width::Int, settings)
     S = length(mapping.riders)
     deadline = time() + time_limit_sec
+    todo = [s for s in 1:S if length(mapping.unservable[s]) < length(mapping.riders[s])]
+    results = Vector{Union{Nothing, DARPPricingResult}}(nothing, S)
+    workers = max(1, min(Threads.nthreads(), length(todo)))
+    next = Threads.Atomic{Int}(1)
+    function work()
+        while true
+            i = Threads.atomic_add!(next, 1)
+            i > length(todo) && return nothing
+            s = todo[i]
+            budget = max(1e-3, (deadline - time()) * min(1.0, workers / (length(todo) - i + 1)))
+            call = DARPPricingSettings(time_limit_sec=budget, retime_time_limit_sec=settings.retime_time_limit_sec,
+                                       beam_width=beam_width, beam_bucket_s=settings.beam_bucket_s,
+                                       compensated_dominance=settings.compensated_dominance)
+            results[s] = price_darp_routes(problem, formulation, mapping, s, duals[s]; settings=call)
+        end
+    end
+    if workers == 1
+        work()
+    else
+        @sync for _ in 1:workers
+            Threads.@spawn work()
+        end
+    end
     candidates = Tuple{Float64, DARPRouteColumn}[]
     min_rc = Float64[]
     all_exact = true
     bound_valid = true
     calls = NamedTuple[]
     for s in 1:S
-        if length(mapping.unservable[s]) == length(mapping.riders[s])
+        res = results[s]
+        if res === nothing    # every rider unservable: only the empty route
             push!(min_rc, -duals[s].fleet)
             continue
         end
-        budget = max(1e-3, (deadline - time()) / (S - s + 1))
-        call = DARPPricingSettings(time_limit_sec=budget, retime_time_limit_sec=settings.retime_time_limit_sec,
-                                   beam_width=beam_width, beam_bucket_s=settings.beam_bucket_s,
-                                   compensated_dominance=settings.compensated_dominance)
-        res = price_darp_routes(problem, formulation, mapping, s, duals[s]; settings=call)
         push!(min_rc, res.reduced_cost_bound)
         all_exact &= res.status === :optimal
         bound_valid &= _darp_bound_valid(res)
@@ -76,7 +106,8 @@ function _darp_pricing_round(problem, formulation, mapping::DARPRouteMap, duals:
                       certificate_ok=st["certificate_ok"]))
     end
     sort!(candidates; by=first)
-    return [c for (_, c) in candidates], (min_rc=min_rc, all_exact=all_exact, bound_valid=bound_valid, calls=calls)
+    return [c for (_, c) in candidates], (min_rc=min_rc, all_exact=all_exact, bound_valid=bound_valid, calls=calls,
+                                          workers=workers)
 end
 
 function _darp_record_round!(mapping::DARPRouteMap, solver::CGSolver, kind::String, beam_width::Int, z::Float64,
@@ -87,14 +118,17 @@ function _darp_record_round!(mapping::DARPRouteMap, solver::CGSolver, kind::Stri
     row = (round=length(mapping.cg.rounds) + 1, kind=kind, beam_width=beam_width, master_objective=z,
            columns=length(columns), all_exact=info.all_exact, bound_valid=info.bound_valid,
            min_rc=minimum(info.min_rc; init=0.0), lagrangian_bound=lb, best_lagrangian_bound=mapping.cg.lagrangian_bound,
-           sec=sec, calls=info.calls)
+           sec=sec, workers=info.workers, calls=info.calls)
     push!(mapping.cg.rounds, row)
     if !solver.config.silent
         println(Dates.format(now(), "yyyy-mm-dd HH:MM:SS"), " DARP pricing round $(row.round) ($kind",
                 beam_width > 0 ? " $beam_width" : "", "): master ", @sprintf("%.4f", z), ", ", length(columns),
                 " columns, min rc ", @sprintf("%.4f", row.min_rc), info.all_exact ? ", exhausted" : "",
                 isnan(lb) ? "" : @sprintf(", bound %.4f (best %.4f)", lb, mapping.cg.lagrangian_bound),
-                @sprintf(", %.2f s, pool %d", sec, length(mapping.columns)))
+                @sprintf(", %.2f s", sec),
+                info.workers > 1 ? @sprintf(" on %d threads (searches %.1f s)", info.workers,
+                                            sum(c.sec for c in info.calls; init=0.0)) : "",
+                ", pool $(length(mapping.columns))")
         flush(stdout)
     end
     return nothing

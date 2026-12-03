@@ -20,8 +20,24 @@ allowed and shortest-path drive times, skipping a visit never makes a timing inf
 adds drive time.
 """
 
-const _RETIME_ENV = Ref{Any}(nothing)
-_retime_env() = (_RETIME_ENV[] === nothing && (_RETIME_ENV[] = Gurobi.Env()); _RETIME_ENV[])
+# Gurobi environments of the re-timing MIP. A Gurobi environment must not be used by two threads at once, and pricing
+# runs scenarios on several threads (`_darp_pricing_round`), so each MIP takes an idle environment from this pool (a new
+# one when none is idle) and returns it after freeing its model: at most one environment per concurrent MIP.
+const _RETIME_ENVS = Any[]
+const _RETIME_ENVS_LOCK = ReentrantLock()
+
+function _with_retime_env(f)
+    env = lock(_RETIME_ENVS_LOCK) do
+        isempty(_RETIME_ENVS) ? Gurobi.Env() : pop!(_RETIME_ENVS)
+    end
+    try
+        return f(env)
+    finally
+        lock(_RETIME_ENVS_LOCK) do
+            push!(_RETIME_ENVS, env)
+        end
+    end
+end
 
 """
 Relaxed credit of pair `i` at no-wait time `u` for a pickup at no-wait time `ca` (each rider waits
@@ -103,13 +119,18 @@ _chosen_reward(data, chosen) = sum((data.pair_reward[i] for (_, _, i) in values(
 function _retime_mip(data::DARPPricingData, seq::Vector{Int}, C::Vector{Float64},
                      cands::Vector{Vector{Tuple{Int, Int, Int}}}, time_limit_sec::Float64)
     all(isempty, cands) && return Dict{Int, Tuple{Int, Int, Int}}(), :mip_optimal
+    return _with_retime_env(env -> _retime_mip(env, data, seq, C, cands, time_limit_sec))
+end
+
+function _retime_mip(env, data::DARPPricingData, seq::Vector{Int}, C::Vector{Float64},
+                     cands::Vector{Vector{Tuple{Int, Int, Int}}}, time_limit_sec::Float64)
     n = maximum((b for cs in cands for (_, b, _) in cs); init=1)
     emax = maximum((data.pick_early[data.pair_pick[i]] for cs in cands for (_, _, i) in cs); init=0.0)
     Tmax = max(0.0, emax) + C[n] + 1.0     # the earliest timing of any feasible choice stays below this
     big = maximum((max(abs(data.pick_late[data.pair_pick[i]]), abs(data.pair_deadline[i]))
                    for cs in cands for (_, _, i) in cs); init=0.0)
     M = 2 * Tmax + big + 1.0
-    m = Model(() -> Gurobi.Optimizer(_retime_env()))
+    m = Model(() -> Gurobi.Optimizer(env))
     set_silent(m)
     set_time_limit_sec(m, time_limit_sec)
     set_optimizer_attribute(m, "Threads", 1)
@@ -137,11 +158,17 @@ function _retime_mip(data::DARPPricingData, seq::Vector{Int}, C::Vector{Float64}
     @objective(m, Max, sum(data.pair_reward[idx[k][2][3]] * z[k] for k in eachindex(idx)))
     optimize!(m)
     chosen = Dict{Int, Tuple{Int, Int, Int}}()
-    result_count(m) > 0 || return chosen, :mip_no_solution
-    for k in eachindex(idx)
-        value(z[k]) > 0.5 && (chosen[idx[k][1]] = idx[k][2])
+    status = :mip_no_solution
+    if result_count(m) > 0
+        for k in eachindex(idx)
+            value(z[k]) > 0.5 && (chosen[idx[k][1]] = idx[k][2])
+        end
+        status = termination_status(m) == MOI.OPTIMAL ? :mip_optimal : :mip_time_limit
     end
-    return chosen, termination_status(m) == MOI.OPTIMAL ? :mip_optimal : :mip_time_limit
+    # free the Gurobi model here, in this task, before its environment goes back to the pool: a finalizer run later by
+    # the garbage collector, on any thread, would touch the environment while another MIP uses it
+    finalize(JuMP.unsafe_backend(m))
+    return chosen, status
 end
 
 """

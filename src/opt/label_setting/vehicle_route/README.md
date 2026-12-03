@@ -11,7 +11,8 @@ when a ride-time limit binds, was not ported). Shares nothing with `joint_routin
 - `schedule.jl`: the timing oracle (`_darp_schedule_earliest!`; with no ride-time limit the earliest timing is one
   forward pass) and `DARPRouteContext`.
 - `search_utils.jl`: heap, shortest drives, metric test, search statistics, harvesting.
-- `retime.jl`: exact re-timing of a stop sequence (fast path, else a MIP), building `DARPRouteColumn`s.
+- `retime.jl`: exact re-timing of a stop sequence (fast path, else a MIP; one pooled Gurobi environment per
+  concurrent MIP, since pricing runs scenarios on several threads), building `DARPRouteColumn`s.
 - `enumeration.jl`: `enumerate_darp_route_columns`, the brute-force reference (cheapest route per assignment).
 - `pricing.jl`: `DARPPricingSettings`, `DARPPricingResult`, `price_darp_routes`.
 - `door_to_door/`: the label (`README.md`): data, types, prune, dominate, extend, search (exact, or the beam search),

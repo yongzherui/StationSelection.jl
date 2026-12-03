@@ -65,6 +65,12 @@ Project names in bold (see `../CLAUDE.md`, "Terminology").
   limits cannot be served, where DARPVCC.jl's both-`:nearest` rule takes the least-walk pair (a dual per pair, which
   the label cannot price); they agree otherwise. Under `:nearest` opening a station can raise the optimum. Test
   `test/opt/test_darp_station_choice.jl`.
+- **DARP formulations: pricing on all threads** (owner 2026-12-03): each pricing round prices the scenarios on all
+  Julia threads (`julia --threads N`), as Joint LAR's pricer does; `parallel_scenario_pricing` is not needed. A call
+  gets the round's remaining wall time x min(1, threads / scenarios not yet started): the round keeps its
+  `pricing_time_limit_sec`, with one thread this is the old serial rule. The re-timing MIP takes a Gurobi environment
+  per concurrent call from a pool (`_with_retime_env`). Rounds record `workers`; the log line shows the threads and
+  the summed search seconds. Before 2026-12-03 the DARP formulations refused parallel pricing.
 - **DARP formulations: vehicle start** (owner 2026-12-03): `start_station_id` is a station id (every vehicle free there
   at each scenario's start) or `:any` (each vehicle begins each scenario at any station at no cost: its first leg drives
   nothing), DARPVCC.jl's switch of the same name. Map `start_station_idx = 0`; the pricer sees a start vertex of no
