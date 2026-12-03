@@ -5,11 +5,14 @@
 χ_p: the most label `B` can still gain on label `A` through rider `p` (same stop, `A` arriving no later), the larger of
 - **catch up**: `B` closes `A`'s lead on `p`, at most up to ρ̂_p(B): `min(ρ̂_p(B), ρ_p(A)) - ρ_p(B)`;
 - **overtake**, only when `A`'s best pickup walks more than `B`'s (σ_p(A) > σ_p(B), so also when only `B` has one): `B`
-  completes a pair from its own best pickup that `A`, copying `B`'s completion, completes only from a dearer one or not
-  at all: `ρ̂^B_p(B) - ρ_p(B)`.
-Zero when `B` can gain nothing more on `p` (ρ̂_p(B) = ρ_p(B)); may be negative (`A` trails): the caller charges only a
-positive χ_p. The overtake is all of `ρ̂^B_p(B) - ρ_p(B)`, valid but looser than the lecture notes' (2026-12-02, Sec. 6),
-which cap it at `ρ_p(A) + σ_p(A) - σ_p(B)`: tightening it is a change of the search (an A/B), not yet made.
+  completes a pair from its own best pickup; `A`, copying `B`'s completion, completes the same drop-off from its own
+  best pickup for σ_p(A) - σ_p(B) less, or nothing if it has none, so `B` gains at most that plus `A`'s lead on `p`:
+  `min(ρ̂^B_p(B), ρ_p(A) + σ_p(A) - σ_p(B)) - ρ_p(B)` (all of `ρ̂^B_p(B) - ρ_p(B)` when σ_p(A) = Inf).
+Together, χ_p = max(ρ_p(B), min(ρ̂_p(B), ρ_p(A)), min(ρ̂^B_p(B), ρ_p(A) + σ_p(A) - σ_p(B))) - ρ_p(B): the lecture
+notes' four sign cases of σ_p(A) - σ_p(B) and ρ_p(A) - ρ_p(B) (2026-12-02, Sec. 6, Thm. 5). Skipping the overtake when
+σ_p(A) <= σ_p(B) loses nothing: it is then at most the catch up. Zero when `B` can gain nothing more on `p`
+(ρ̂_p(B) = ρ_p(B)); may be negative (`A` trails): the caller charges only a positive χ_p. Until 2026-12-02 the overtake
+was all of `ρ̂^B_p(B) - ρ_p(B)` (valid, looser; owner 2026-12-02: tighten it).
 """
 @inline function _door_gain_on(dd::DoorToDoorData, A::DoorLabel, B::DoorLabel, p::Int)::Float64
     @inbounds begin
@@ -18,10 +21,12 @@ which cap it at `ρ_p(A) + σ_p(A) - σ_p(B)`: tightening it is a change of the 
         bB = B.bounds[p]
         ρB = _door_prize(dd, rB.best_pair)
         bB.best > ρB + 1e-12 || return 0.0
-        X = min(bB.best, _door_prize(dd, rA.best_pair))                                         # catch up
-        if bB.via_best_pickup > X && bB.via_best_pickup > ρB + 1e-12 &&
-           _door_walk_cost(dd, rA.best_pickup) > _door_walk_cost(dd, rB.best_pickup) + 1e-12   # overtake
-            X = bB.via_best_pickup
+        ρA = _door_prize(dd, rA.best_pair)
+        X = min(bB.best, ρA)                                                                    # catch up
+        σA = _door_walk_cost(dd, rA.best_pickup)
+        σB = _door_walk_cost(dd, rB.best_pickup)
+        if bB.via_best_pickup > X && bB.via_best_pickup > ρB + 1e-12 && σA > σB + 1e-12       # overtake
+            X = max(X, min(bB.via_best_pickup, ρA + σA - σB))   # σB finite here, so never Inf - Inf
         end
         return X - ρB                                                                           # X = ρ_p(B) + χ_p
     end

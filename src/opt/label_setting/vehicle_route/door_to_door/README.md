@@ -36,9 +36,9 @@ costs less than `cost - Σ_p (ρ̂_p - ρ_p)`.
 
 **Dominance** (Thm. 5; same stop): `A` dominates `B` if it arrives no later and `Σ_p max(χ_p, 0) <= c̄(B) - c̄(A)`,
 `χ_p` the most `B` can still gain on `A` through `p`: the larger of the **catch up** `min(ρ̂_p(B), ρ_p(A)) - ρ_p(B)` and,
-when `σ_p(A) > σ_p(B)`, the **overtake** `ρ̂^B_p(B) - ρ_p(B)`. Conventional dominance is `χ ≡ 0`. The lecture notes
-(2026-12-02, Sec. 6) cap the overtake tighter, at `ρ_p(A) + σ_p(A) - σ_p(B)`; the code charges all of it (valid, looser;
-tightening it changes the search and needs an A/B).
+when `σ_p(A) > σ_p(B)`, the **overtake** `min(ρ̂^B_p(B), ρ_p(A) + σ_p(A) - σ_p(B)) - ρ_p(B)` (the lecture notes' four
+sign cases of `σ_p(A) - σ_p(B)` and `ρ_p(A) - ρ_p(B)`, Sec. 6). Conventional dominance is `χ ≡ 0`. Until 2026-12-02 the
+overtake was all of `ρ̂^B_p(B) - ρ_p(B)` (valid, looser; owner 2026-12-02: tighten it).
 **Conventional dominance** (`CGPricingConfig(compensated_dominance = false)`, owner 2026-12-02, for an A/B): `A` arrives
 no later, `c̄(A) <= c̄(B)` and, for every rider, `ρ_p(A) <= ρ_p(B)` and `σ_p(A) <= σ_p(B)`: the case `χ ≡ 0`, reading no
 bound. Exact as well (every pair it accepts, the capped test accepts too); the statistics report
