@@ -93,7 +93,12 @@ const HarvestPool = Dict{Vector{Int}, Tuple{Float64, Int}}   # signature => (g, 
 """Offer a label to the harvest: kept if its reduced cost is negative and best for its signature."""
 @inline function _harvest_offer!(pool::HarvestPool, a::Vector{Float64}, g::Float64, id::Int, fleet_dual::Float64)
     g - fleet_dual < -1e-9 || return
-    sig = [p for p in eachindex(a) if a[p] > 1e-12]
+    _harvest_offer_signature!(pool, [p for p in eachindex(a) if a[p] > 1e-12], g, id)
+    return
+end
+
+"""Offer a label with a negative reduced cost and signature `sig` (sorted rider positions): kept if best for it."""
+@inline function _harvest_offer_signature!(pool::HarvestPool, sig::Vector{Int}, g::Float64, id::Int)
     isempty(sig) && return
     old = get(pool, sig, nothing)
     (old === nothing || g < old[1] - 1e-12) && (pool[sig] = (g, id))

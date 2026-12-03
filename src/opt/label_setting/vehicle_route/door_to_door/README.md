@@ -1,53 +1,91 @@
-<!-- Ported from DARPVCC.jl (2026-12-01) for DARPFormulation. Differences: `DARPPricingData` replaces `ContinuousPricingData` and carries the access and egress costs per option and pair, including the linking duals (-μ) of the station each rider uses; there is no ride-time limit, so the ArgumentError check "R >= D - e" is gone. -->
+<!-- Ported from DARPVCC.jl (2026-12-01) for DARPFormulation; restructured with it on 2026-12-02. Differences: `DARPPricingData` replaces `ContinuousPricingData` and carries the access and egress costs per option and pair, including the linking duals (-μ) of the station each rider uses; there is no ride-time limit, so the ArgumentError check "R >= D - e" is gone; conventional dominance is an option (`compensated_dominance = false`). -->
 
 # Door-to-door limit only (`pricer = :door_to_door_only`)
 
-2026-11-30). Exact pricing for problems whose ride-time limit never binds: every pair has `R >= D - e` (a rider boards
+Exact pricing (2026-11-30) for problems whose ride-time limit never binds: every pair has `R >= D - e` (a rider boards
 at or after its walk arrival `e` and must arrive by its drop-off deadline `D`, so its ride is at most `D - e`);
-otherwise an `ArgumentError`. Design: main repo `docs/notes/2026-11-30_darpvcc_constraint_pricers.md`.
+otherwise an `ArgumentError`. Design: main repo `docs/notes/2026-11-30_darpvcc_constraint_pricers.md`. The algorithm,
+its results and their proofs: `VBS-Location-Manuscripts/Paper/proofs/darpvcc_door_to_door_pricer.tex` (write-up) and
+`darpvcc_door_to_door_pricer_lecture.tex` (lecture notes); this code uses their names (owner 2026-12-02), and the table
+below points from each result to the code.
 
-**What the label keeps.** Every remaining limit is a deadline (be at the pickup stop by `l`; reach the drop-off stop `k`
-by `D_k`, which depends on the rider and `k` only) or a walk arrival `e` at the pickup stop. Hence:
-- no boarding times, no drive since a pickup, no drive clock: the candidate-departure label's records `c_q`, `β_q` and
-  its clock `C` exist only for the ride-time limit (`C` is kept here only to hand the route to re-timing);
-- the vehicle leaves a stop at its arrival or at the walk arrival of a rider there; any other wait only delays it, so
-  every label is a real schedule: no relaxation, no conflicts on re-timing, no refinement;
-- one record per RIDER, not per option: a pair pays `ρ = π_p - α_q - γ_k` (dual, access walk cost of the boarding
-  stop, egress walk cost of the drop-off stop), and under assumption (A3) (owner 2026-12-02: no station is both a
-  pickup and a drop-off station of the same rider) no drop-off stop is a stop the rider can board at, so all that
-  matters of where it can board is the cheapest access cost among the stops visited in time, `α1`: at drop-off stop
-  `k` the rider pays `π_p - α1_p - γ_k`. `_door_to_door_data` throws an `ArgumentError` if a rider's pickup vertex is
-  also one of its drop-off vertices.
+## The idea
 
-A label: stop, arrival `T`, `g = travel - Σ a`, travel, per rider its credited reward `a_p` and record `α1_p` (`Inf`:
-none); for bounds and dominance `G_p` (the most it can still pay: through its record, or through a new pickup
-reachable by its pickup deadline followed by a drop-off reachable by its deadline) and `Grec_p` (through its record
-only).
+A pair `(j, k)` of rider `p` (pickup stop `j`, drop-off stop `k`) pays the **prize** `ρ_pjk = π_p - α_pj - γ_pk`: its
+coverage dual minus its walking costs. The route's reduced cost is `τ(V) - Σ_p ρ_p - fleet dual`, `ρ_p` the best prize
+of a pair the route serves for `p`. The vehicle is uncapacitated, so a rider may as well board at every stop where it
+can, and under assumption (A3) (owner 2026-12-02: no station is both a pickup and a drop-off station of one rider;
+`_door_to_door_data` checks it) boarding again never stops it from being dropped off. So of all the stops where `p`
+could board, a route needs to remember one, **two stations per rider** in all:
 
-**Dominance** (same stop): `T_A <= T_B` and `g_A + Σ_p φ_p <= g_B`, `φ_p = max(0, max(min(G^B_p, a^A_p), M_p) - a^B_p)`
-with `M_p = Grec^B_p` if `A`'s record of `p` does not match `B`'s (`α1^A_p > α1^B_p`: `A` pays more access cost at
-every drop-off stop of `p`), else no such term. `A` waits until `T_B` and copies `B`'s completion, departures
-included: the new pickups are the same, and per rider `B` gains more than `A` only by catching up with `A`'s credit
-(at most `G^B_p`) or through a record `A` does not match (at most `Grec^B_p`). No record is ever cleared: clearing one
-that can no longer pay ("forgetting") changed no decision of the search and was removed on 2026-12-02, as in DARPVCC.jl.
-**Conventional dominance** (`CGPricingConfig(compensated_dominance = false)`, owner 2026-12-02, for an A/B): `T_A <= T_B`,
-`g_A <= g_B` and, for every rider, `a^A_p <= a^B_p` (collected no more) and `α1^A_p <= α1^B_p` (a record as cheap); no
-`G`, no `Grec`. Exact as well (every pair it accepts, the capped test accepts too); the statistics report
+- its **best pickup for best possible prize** `b_p` (in short, its **best pickup**): among the stops the route has left
+  that offered `p` a **possible prize** (`p` can board there: the vehicle arrives by the pickup deadline, cut by (A4),
+  and leaves after `p`'s walk arrival), the one with the least walking cost `σ_p`;
+- its **best completed pair** `(j_p, k_p)`: the pair of highest prize the route has completed, `ρ_p` its prize.
+
+Leaving a stop, a rider who can board there takes it as its best pickup if it walks less (eq. (2), the plain minimum);
+reaching a drop-off stop in time, the rider completes the pair from its best pickup if that pays more (eq. (3)). The
+vehicle leaves a stop at its arrival or at the walk arrival of a rider who would take the stop as a cheaper best pickup
+(Thm. 2: any other wait only delays it), so every label is a real schedule: no relaxation, no refinement. The search
+keeps no boarding times, no drive since a pickup and no drive clock: the candidate-departure label's records and its
+clock exist only for the ride-time limit.
+
+**Bound** (Prop. 4): per rider `ρ̂_p`, the best prize it could still get if the vehicle drove straight for it and
+driving were free, from its best pickup or a fresh pickup; `ρ̂^B_p` from its best pickup only. No completion of a label
+costs less than `cost - Σ_p (ρ̂_p - ρ_p)`.
+
+**Dominance** (Thm. 5; same stop): `A` dominates `B` if it arrives no later and `Σ_p max(χ_p, 0) <= c̄(B) - c̄(A)`,
+`χ_p` the most `B` can still gain on `A` through `p`: the larger of the **catch up** `min(ρ̂_p(B), ρ_p(A)) - ρ_p(B)` and,
+when `σ_p(A) > σ_p(B)`, the **overtake** `ρ̂^B_p(B) - ρ_p(B)`. Conventional dominance is `χ ≡ 0`. The lecture notes
+(2026-12-02, Sec. 6) cap the overtake tighter, at `ρ_p(A) + σ_p(A) - σ_p(B)`; the code charges all of it (valid, looser;
+tightening it changes the search and needs an A/B).
+**Conventional dominance** (`CGPricingConfig(compensated_dominance = false)`, owner 2026-12-02, for an A/B): `A` arrives
+no later, `c̄(A) <= c̄(B)` and, for every rider, `ρ_p(A) <= ρ_p(B)` and `σ_p(A) <= σ_p(B)`: the case `χ ≡ 0`, reading no
+bound. Exact as well (every pair it accepts, the capped test accepts too); the statistics report
 `"dominance" => "conventional"`.
-**Bound**: `g - Σ_p (G_p - a_p)`.
-**Next-station filter** (metric drive times only): a move to a stop where nobody can be credited and no record changes
-is skipped (the visit can be shortcut).
+
+**Next-station filter** (Prop. 7, metric drive times only): a move to a stop where no rider completes a pair and none
+could take a cheaper best pickup is skipped (the visit can be shortcut).
+
+**Pickup windows (A4)** (owner 2026-12-02, Prop. 1). `_door_to_door_data` cuts each option's pickup deadline to its last
+useful departure, `min(l, max_k (D_k - drive(j, k)))` over the option's pairs: no pair a route serves is lost, and a
+rider who can board within the cut deadline can still be delivered, so "offers a possible prize" asks nothing more
+(until 2026-12-02 the stop also had to pay more than the best completed pair; A/B lab `studies/darpvcc_departures/record_ab.jl`).
+
+No best pickup is ever cleared: clearing one that can no longer pay ("forgetting") changed no decision of the search
+and was removed on 2026-12-02 (A/B lab `studies/darpvcc_departures/forget_ab.jl`, lab 140bba6; recover from StationSelection c2d9d0a).
 
 Exactness also needs the pair set to be the one timing allows: every option `q` and drop-off stop `k`, with a positive
-reward and `k` reachable by `D_k` from the earliest boarding (shortest drive), must be a pair of the pricing data (true
+prize and `k` reachable by `D_k` from the earliest boarding (shortest drive), must be a pair of the pricing data (true
 when drive times are shortest paths); otherwise an `ArgumentError`.
 
-**Pickup windows and records (A4)** (owner 2026-12-02). `_door_to_door_data` cuts each option's pickup deadline to its
-last useful departure, `min(l, max_k (D_k - drive(j, k)))` over the option's pairs: no pair a route serves is lost (a
-served pair leaves `j` by `D_k - drive(j, k)`), and every visit within the cut deadline can still reach a drop-off stop
-in time. A visit records an option iff it arrives by the cut deadline, leaves after the walk arrival and the access
-cost is below the rider's record: the plain minimum. Until 2026-12-02 a record also had to "still pay" more than the
-rider's credited reward (A/B `studies/darpvcc_departures/record_ab.jl`). The oracle (`evaluate.jl`) records with the
-rider's own deadline, so it also checks the cut.
+## From the notes to the code
 
-Files, in load order: `data.jl` (the door-to-door instance and its checks), `types.jl` (label), `prune.jl` (the bound's per-rider values), `dominate.jl`, `extend.jl` (records, departures, moves), `search.jl` (exact, or the beam search), `evaluate.jl` (the independent oracle), `accept.jl` (the pricing call). The search shares the heap and statistics with the candidate-departure search.
+| Notes | Code |
+|---|---|
+| best pickup `b_p`, its walking cost `σ_p` (`∞`: none) | `DoorRider.best_pickup` (an option, 0: none), `_door_walk_cost` |
+| best completed pair `(j_p, k_p)`, its prize `ρ_p` (0: none) | `DoorRider.best_pair` (a pair of `DoorToDoorData`, 0: none), `_door_prize`, `_door_pair_stops` |
+| prize `ρ_pjk` | `DoorToDoorData.pair_prize`, `_door_pair(dd, q, at)` |
+| a stop offers a possible prize | `_door_can_board` |
+| eq. (2): best pickup on leaving | `_door_take_best_pickup!`, in the departures of `_door_expand!` |
+| eq. (3): best completed pair on arriving | `_door_complete_pairs!`, `_door_completed_pair` |
+| Prop. 1 and (A4): cut pickup windows | `_door_to_door_data` (`pick_late`) |
+| Thm. 2: departures at the arrival or a walk arrival | `_door_expand!` |
+| Prop. 4: `ρ̂_p`, `ρ̂^B_p`, `U` | `_door_bounds!`, `_door_prize_via_best_pickup`, `_door_prize_via_fresh_pickup`, `DoorRiderBound` |
+| Thm. 5: `χ_p` (catch up, overtake), dominance | `_door_gain_on`, `_door_dominates` |
+| conventional dominance (`χ ≡ 0`) | `_door_dominates_conventional` |
+| Prop. 7: next-station filter | `_door_useful_move` |
+| the label `V`: stop `i`, arrival `t`, `c̄(V) + fleet dual` | `DoorLabel` (`vertex`, `arrival`, `cost`) |
+
+## Files, in load order
+
+`data.jl` (the instance: options, drop-off stops, cut windows, the pair table, checks), `state.jl` (`DoorRider`,
+`DoorRiderBound`, `DoorLabel`), `update.jl` (eq. (2) and (3)), `bound.jl`, `dominate.jl`, `extend.jl` (departures and
+moves), `beam.jl` (the beam search's cells), `search.jl` (exact, or the beam search), `evaluate.jl` (the independent
+oracle), `accept.jl` (the pricing call). The search shares the heap, the statistics and the harvest
+(`search_utils.jl`) with the other DARP searches. Per rider a label keeps 8 bytes of state and 16 of bound (a label pruned by its bound keeps
+its state only, to read its route and riders back).
+
+The restructure of 2026-12-02 (state as two stations per rider, names of the notes) is DARPVCC.jl's, whose A/B (lab
+`studies/darpvcc_departures/restructure_ab.jl`) compares every label against the code before; this copy differs from
+DARPVCC.jl's only as listed at the top.

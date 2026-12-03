@@ -169,9 +169,21 @@ end
         duals1 = DARPDuals(fill(100.0, nr1))
         dd1 = StationSelection._door_to_door_data(
             StationSelection._darp_pricing_data(problem, DARP_TEST_FORM, mapping, 1, duals1), duals1)
-        lab(T, g, a, α1, G, R) = StationSelection.DoorLabel(1, 0.0, T, g, 0.0, a, α1, G, R, 0.0, 0)
-        capped(A, B) = StationSelection._door_dominates(dd1, A, B)
-        conv(A, B) = StationSelection._door_dominates_conventional(A, B)
+        # dominance reads a label's riders through two tables of the instance, the walking cost of each option and the
+        # prize of each pair: an instance whose tables hold the values the labels below need
+        walks = [10.0, 20.0, 40.0]
+        prizes = Float64[]
+        dd = StationSelection.DoorToDoorData(dd1.base, dd1.reach, dd1.dual, walks, dd1.options_of, dd1.drop_vertex,
+            dd1.drop_deadline, dd1.drop_cost, dd1.drops_here, dd1.pick_late, Int[], Int[], prizes, dd1.horizon)
+        prize_id(ρ) = ρ == 0.0 ? 0 : (push!(prizes, ρ); length(prizes))
+        # a label at arrival T with cost g and per rider: prize of the best completed pair a, walking cost of the best
+        # pickup α1 (Inf: none), ρ̂ G and ρ̂^B R
+        walk_id(σ) = isfinite(σ) ? findfirst(==(σ), walks) : 0
+        lab(T, g, a, α1, G, R) = StationSelection.DoorLabel(1, 0.0, T, g, 0.0,
+            [StationSelection.DoorRider(walk_id(α1[p]), prize_id(a[p])) for p in eachindex(a)],
+            [StationSelection.DoorRiderBound(G[p], R[p]) for p in eachindex(a)], 0.0, 0)
+        capped(A, B) = StationSelection._door_dominates(dd, A, B)
+        conv(A, B) = StationSelection._door_dominates_conventional(dd, A, B)
         # A has collected more from rider 1, which B can no longer gain: capped yes, conventional no
         A = lab(100.0, -50.0, [30.0, 0.0], [10.0, Inf], [30.0, 0.0], [30.0, 0.0])
         B = lab(100.0, -20.0, [0.0, 0.0], [40.0, Inf], [0.0, 0.0], [0.0, 0.0])
@@ -180,7 +192,7 @@ end
         A = lab(90.0, -10.0, [0.0, 0.0], [10.0, Inf], [50.0, 0.0], [50.0, 0.0])
         B = lab(100.0, -5.0, [0.0, 0.0], [40.0, Inf], [45.0, 0.0], [45.0, 0.0])
         @test capped(A, B) && conv(A, B)
-        # B holds the cheaper record, charged 20 within a lead of 100: capped yes, conventional no
+        # B holds the cheaper best pickup, charged 20 within a lead of 100: capped yes, conventional no
         A = lab(100.0, -100.0, [0.0, 0.0], [40.0, Inf], [20.0, 0.0], [20.0, 0.0])
         B = lab(100.0, 0.0, [0.0, 0.0], [10.0, Inf], [20.0, 0.0], [20.0, 0.0])
         @test capped(A, B) && !conv(A, B)

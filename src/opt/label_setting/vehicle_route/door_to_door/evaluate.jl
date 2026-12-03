@@ -5,12 +5,15 @@ export evaluate_door_to_door_route
 """
     evaluate_door_to_door_route(dd, route) -> (travel_cost, reward, reduced_cost)
 
-Independent oracle of the door-to-door-only search on its own route `[(vertex, C, T), ...]` (from the start vertex at
-time 0; the departure from visit `h` is `T_{h+1} - drive`): every option is recorded at each visit where the vehicle
-arrives by its pickup deadline (the rider's, not the one the search cuts by (A4): so it also checks that the cut loses
-nothing) and leaves after its walk arrival, and every rider gets its best pair over a recorded visit and a later visit
-of one of its drop-off stops by the deadline (under (A3), which `_door_to_door_data` checks, never a stop it can board
-at). Per option, not per rider: it checks the compression of the records too.
+Independent oracle of the door-to-door-only search on its own route `[(vertex, drive, arrival), ...]` (from the start
+vertex at time 0; the departure from visit `h` is the arrival at `h + 1` minus the drive): a rider can board at every
+visit of one of its pickup stops that arrives by its pickup deadline (the rider's, not the one the search cuts by (A4):
+so it also checks that the cut loses nothing) and leaves after its walk arrival, and every rider gets its best pair
+over such a visit and a later visit of one of its drop-off stops by the deadline (under (A3), which
+`_door_to_door_data` checks, never a stop it can board at). It keeps every stop a rider can board at, not one best
+pickup: so it also checks that the best pickup is all the label needs. Prizes are computed from the duals and walking
+costs, not read from the pair table. The search never credits a rider more than the oracle does (its best pickup is
+one of the stops the oracle keeps), so the total checked in `accept.jl` checks every rider.
 """
 function evaluate_door_to_door_route(dd::DoorToDoorData, route::AbstractVector{<:Tuple{Int, <:Real, <:Real}})
     base = dd.base
@@ -28,7 +31,7 @@ function evaluate_door_to_door_route(dd::DoorToDoorData, route::AbstractVector{<
         dep[h - 1] = t2 - base.drive[v, k]
         travel += base.cost[v, k]
     end
-    recorded = falses(length(base.pick_rider))
+    can_board = falses(length(base.pick_rider))      # per option: the rider could board at a visit so far
     best = zeros(length(base.rider_index))
     for h in 1:n
         (v, _, T) = route[h]
@@ -36,7 +39,7 @@ function evaluate_door_to_door_route(dd::DoorToDoorData, route::AbstractVector{<
             for (p, at) in dd.drops_here[v]
                 T <= dd.drop_deadline[p][at] + _DEP_TOL || continue
                 for q in dd.options_of[p]
-                    recorded[q] || continue
+                    can_board[q] || continue
                     ρ = dd.dual[p] - dd.access_cost[q] - dd.drop_cost[p][at]
                     ρ > best[p] && (best[p] = ρ)
                 end
@@ -44,7 +47,7 @@ function evaluate_door_to_door_route(dd::DoorToDoorData, route::AbstractVector{<
         end
         if h < n
             for q in base.picks_at[v]
-                (T <= base.pick_late[q] + _DEP_TOL && base.pick_early[q] <= dep[h] + _DEP_TOL) && (recorded[q] = true)
+                (T <= base.pick_late[q] + _DEP_TOL && base.pick_early[q] <= dep[h] + _DEP_TOL) && (can_board[q] = true)
             end
         end
     end

@@ -1,4 +1,5 @@
-# The door-to-door-only instance of a scenario: access and egress costs per rider, drop-off deadlines, checks. See README.md.
+# The door-to-door-only instance of a scenario: per rider its pickup options and drop-off stops, their walking costs,
+# windows and deadlines, and the prize of every pair; the checks the label relies on. See README.md.
 
 struct DoorToDoorData
     base::DARPPricingData
@@ -11,7 +12,30 @@ struct DoorToDoorData
     drop_cost::Vector{Vector{Float64}}          # per rider: γ_k
     drops_here::Vector{Vector{Tuple{Int, Int}}} # per vertex: (rider, position in its drop-off lists)
     pick_late::Vector{Float64}                  # per option: pickup deadline cut to its last useful departure (A4)
+    pair_offset::Vector{Int}                    # per option q: its pair with drop-off stop `at` is pair_offset[q] + at
+    pair_option::Vector{Int}                    # per pair: its pickup option
+    pair_prize::Vector{Float64}                 # per pair: ρ_pjk = π_p - α_q - γ_k (any sign)
     horizon::Float64                            # the last drop-off deadline
+end
+
+# The pairs of the instance: every pickup option of a rider with every drop-off stop of it (`at`: the stop's position
+# in the rider's drop-off lists), numbered option by option. Not the pricing data's pair list `base.pairs_of`, which
+# keeps only the pairs timing allows from the earliest boarding: a route completes a pair only when it reaches the
+# drop-off stop by its deadline, which the label checks, and only when the prize is positive.
+
+"""The pair of option `q` (pickup) with its rider's drop-off stop at position `at`."""
+@inline _door_pair(dd::DoorToDoorData, q::Integer, at::Integer)::Int32 = @inbounds Int32(dd.pair_offset[q] + at)
+
+"""The walking cost of option `q` (the access cost α_q, σ_p when `q` is the rider's best pickup); `Inf` for none (0)."""
+@inline _door_walk_cost(dd::DoorToDoorData, q::Integer)::Float64 = q == 0 ? Inf : @inbounds dd.access_cost[q]
+
+"""The prize of pair `c` (ρ_p when `c` is the rider's best completed pair); `0` for none (0)."""
+@inline _door_prize(dd::DoorToDoorData, c::Integer)::Float64 = c == 0 ? 0.0 : @inbounds dd.pair_prize[c]
+
+"""Pair `c` as `(pickup vertex j, drop-off vertex k)`, for reading a label's best completed pair."""
+function _door_pair_stops(dd::DoorToDoorData, c::Integer)
+    q = dd.pair_option[c]
+    return dd.base.pick_vertex[q], dd.drop_vertex[dd.base.pick_rider[q]][c - dd.pair_offset[q]]
 end
 
 """
@@ -21,7 +45,8 @@ reward splits into dual, access and egress cost, that a drop-off stop's deadline
 on the rider and stop only, that no pickup vertex of a rider is one of its drop-off vertices
 (assumption (A3)), and that the pair set is the one timing allows. Per option its pickup deadline
 is cut to the last departure from its stop that still reaches one of its drop-off stops by the
-deadline (assumption (A4), below).
+deadline (assumption (A4), below). And the prize of every pair (computed as `π_p - α_q - γ_k`, the
+expression the label's prizes always had).
 """
 function _door_to_door_data(base::DARPPricingData, duals::DARPDuals)::DoorToDoorData
     nr = length(base.rider_index)
@@ -82,7 +107,7 @@ function _door_to_door_data(base::DARPPricingData, duals::DARPDuals)::DoorToDoor
     # of q can still be reached by its deadline, so its deadline is min(l, max_k (D_k - drive(j, k))). No pair a route
     # serves is lost: on visits a < b, arrival_a <= departure_a <= arrival_b - drive(j, k) <= D_k - drive(j, k) (drive
     # times are shortest). And every visit within the cut deadline can still reach the k attaining the maximum, as
-    # e + drive(j, k) <= D_k for every pair: a record never waits on a pass that is too late to deliver.
+    # e + drive(j, k) <= D_k for every pair: a rider who can board there can still be delivered.
     pick_late = Vector{Float64}(undef, nq)
     for q in 1:nq
         j = base.pick_vertex[q]
@@ -91,7 +116,18 @@ function _door_to_door_data(base::DARPPricingData, duals::DARPDuals)::DoorToDoor
         base.pick_early[q] <= pick_late[q] + _DEP_TOL ||
             error("door_to_door_only: option $q's window [$(base.pick_early[q]), $(pick_late[q])] is empty after the cut")
     end
+    pair_offset = zeros(Int, nq)
+    pair_option = Int[]
+    pair_prize = Float64[]
+    for p in 1:nr, q in options_of[p]
+        pair_offset[q] = length(pair_prize)
+        for at in eachindex(drop_vertex[p])
+            push!(pair_option, q)
+            push!(pair_prize, dual[p] - access_cost[q] - drop_cost[p][at])
+        end
+    end
+    length(pair_prize) <= typemax(Int32) || error("door_to_door_only: $(length(pair_prize)) pairs overflow Int32")
     horizon = maximum((maximum(d; init=-Inf) for d in drop_deadline); init=0.0)
     return DoorToDoorData(base, reach, dual, access_cost, options_of, drop_vertex, drop_deadline, drop_cost, drops_here,
-                          pick_late, horizon)
+                          pick_late, pair_offset, pair_option, pair_prize, horizon)
 end
