@@ -1,6 +1,7 @@
 # CGSolver(recourse_column_recovery = RecourseColumnRecovery(...)) (owner 2026-12-03): after each column generation
 # iteration, one block of the master LP's y is solved as a fixed station set and every column of that solve goes to the
-# master. Checks: the LP optimum is unchanged (the step only adds columns), the integer recovery is at most the best
+# master. Checks: the LP optimum is unchanged (recourse column recovery only adds columns), the integer recovery is
+# at most the best
 # fixed-set value (it is the MIP's start, its columns are in the pool), each fixed-set value is what that set costs on
 # its own (DARP: against enumeration; Joint LAR: against a stand-alone fixed-set solve), and the settings that cannot
 # work are refused. Uses `darp_test_data`, `DARP_TEST_FORM`, `darp_test_problem`, `darp_cg` and `darp_subsets` from
@@ -62,7 +63,7 @@
         built = darp_selected_station_ids(res)
         @test length(built) == k
         @test verify_darp_plan(darp_plan(res), problem, DARP_TEST_FORM, built)
-        # every = 2: the step runs on even iterations and on the last one only
+        # every = 2: recourse column recovery runs on even iterations and on the last one only
         res2 = run_opt(problem, DARP_TEST_FORM, darp_cg(recover=true,
             recourse_column_recovery=RecourseColumnRecovery(darp_cg(recover=true); every=2)))
         its = [r.iteration for r in res2.metadata["cg_recourse_column_recovery_log"]]

@@ -90,7 +90,7 @@ function optimize_model(build_result::BuildResult, solver::CGSolver)::OptResult
     end
 
     # The loop can exit having just added columns but not yet re-solved the master --
-    # budget expiry, the iteration cap, a de-dup stall, or the recourse column recovery step
+    # budget expiry, the iteration cap, a de-dup stall, or recourse column recovery
     # after the last iteration (`_cg_recourse_column_recovery_phase!`) all do this. Adding variables
     # invalidates JuMP's solution, so the model reports OPTIMIZE_NOT_CALLED and the run
     # would return no incumbent and no objective at all: a censored job would write an
@@ -149,9 +149,9 @@ end
     _cg_run_iteration!(st, iteration, build_result, mapping, m, solver) -> Symbol
 
 One CG iteration: the master solve, the pricing phases (`_cg_price_iteration!`), then the
-optional recourse column recovery step.
+optional recourse column recovery.
 
-The step reads its first stage right after the master solve, from the LP whose duals this
+Recourse column recovery reads its first stage right after the master solve, from the LP whose duals this
 iteration prices: pricing then adds columns, after which the master has no solution to read.
 It runs after pricing whatever the pricing phases signalled, so it also runs on the iteration
 that ends the loop (`_cg_recourse_column_recovery_phase!`).
@@ -588,7 +588,7 @@ end
 """
     _cg_recourse_column_recovery_phase!(st, it, build_result, mapping, m, solver, first_stage, signal)
 
-The recourse column recovery step (`CGSolver.recourse_column_recovery`, `RecourseColumnRecovery`; owner 2026-12-03):
+Recourse column recovery (`CGSolver.recourse_column_recovery`, `RecourseColumnRecovery`; owner 2026-12-03): it runs
 after every `every`-th iteration, and after the one that ends the loop (`signal === :break`), unless the total budget
 is spent. `first_stage` is the rounding of this iteration's master LP (`recourse_column_recovery_first_stage`, read
 before pricing changed the master). A first stage already solved is logged as a repeat; a new one is solved with the
@@ -657,7 +657,9 @@ end
 _recourse_first_stage_ids(mapping, first_stage::AbstractVector{<:Integer}) =
     hasproperty(mapping, :array_idx_to_station_id) ? mapping.array_idx_to_station_id[first_stage] : collect(first_stage)
 
-"""The same `CGSolver` with `total_time_limit_sec = limit` (the recourse step's clamp to the main solve's budget)."""
+"""
+The same `CGSolver` with `total_time_limit_sec = limit` (recourse column recovery's clamp to the main solve's budget).
+"""
 _cg_with_total_time_limit(s::CGSolver, limit::Real) = CGSolver(;
     config=s.config, pricing=s.pricing, max_iterations=s.max_iterations, reduced_cost_tol=s.reduced_cost_tol,
     pricing_time_limit_sec=s.pricing_time_limit_sec,

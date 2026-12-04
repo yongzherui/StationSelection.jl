@@ -164,7 +164,7 @@ recovery), and EVERY column of that solve goes into the master; the best fixed-s
 integer recovery MIP. Joint LAR repairs the block so every demand group keeps a station pair (no unserved slack); the
 DARP formulations take it as it is. One block only, no warm start of the fixed solve from the pool (owner, deferred).
 Aim: a pool that holds good integer recourse solutions, so the LP-IP gap closes from the integer side; the LP optimum
-is unchanged. Metadata `cg_recourse_column_recovery_*` (per-step log, best value / stations / iteration). Code:
+is unchanged. Metadata `cg_recourse_column_recovery_*` (a log row per run, best value / stations / iteration). Code:
 `src/opt/solvers/cg/{recourse_column_recovery_config.jl, hooks.jl, loop.jl}`, the hooks in
 `src/opt/optimize/darp/recourse_column_recovery.jl` and
 `src/opt/optimize/aggregate_od_route/column_generation/recourse_column_recovery.jl`; test

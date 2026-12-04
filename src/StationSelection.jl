@@ -59,7 +59,7 @@ include("opt/solvers/utils/abstract.jl")
 include("opt/solvers/utils/common.jl")
 include("opt/solvers/direct_solver.jl")
 # opt/solvers/cg/: the column-generation solver, split by role. `pricing_config.jl` is the
-# pricer selection, `recourse_column_recovery_config.jl` the recourse column recovery step's
+# pricer selection, `recourse_column_recovery_config.jl` the recourse column recovery
 # settings, `solver.jl` the `CGSolver` struct and the docstring that documents the
 # algorithm, `state.jl` the loop's mutable state and its iteration-log row, `loop.jl` the
 # loop and its phases, `metadata.jl` the result report, `hooks.jl` the per-formulation hook

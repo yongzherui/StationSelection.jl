@@ -167,13 +167,13 @@ end
 
 The hooks behind `CGSolver.recourse_column_recovery` (`RecourseColumnRecovery`, owner 2026-12-03).
 
-- `check`: called once at the start of the solve; throws `ArgumentError` when the formulation cannot run the step
-  with these settings. The fallback throws: a formulation without the hooks refuses the setting rather than ignoring
-  it.
+- `check`: called once at the start of the solve; throws `ArgumentError` when the formulation cannot run recourse
+  column recovery with these settings. The fallback throws: a formulation without the hooks refuses the setting
+  rather than ignoring it.
 - `first_stage`: right after a master solve (the LP is solved and unchanged), the rounded integer first stage, as
   sorted station indices (one block: the stations at y = 1, then the fractional ones by y); `nothing` when no usable
   first stage comes out (Joint LAR: no repair keeps every demand group covered).
-- `solve`: the recourse with that first stage fixed, solved by `solver` (the step's fixed-first-stage `CGSolver`).
+- `solve`: the recourse with that first stage fixed, solved by `solver` (the fixed-first-stage `CGSolver`).
   `value` its integer objective (`Inf` without one), `lp` and `converged` its column generation's LP and
   certification, `stop` its stop reason, `columns` every column it generated, ready for this master's `add_columns!`
   (same indices; ids are the master's business), `solution` what `start!` needs to rebuild its integer solution in

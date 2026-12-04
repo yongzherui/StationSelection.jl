@@ -3,7 +3,8 @@
 2026-12-03; the hooks in `opt/solvers/cg/hooks.jl`). The first stage is a station set: one block of the master LP's y
 (`_recourse_station_block`), taken as it is (a rider with no pair inside it is rejected at the rejection penalty, so
 every k-set has a recourse). Its recourse is `darp_station_set_recourse`: the same formulation with the candidates
-restricted to the set and k = |set|, solved by the step's fixed-set `CGSolver` (the offline DARP on that set).
+restricted to the set and k = |set|, solved by the fixed-set `CGSolver` of `RecourseColumnRecovery` (the offline
+DARP on that set).
 
 Its columns carry over as they are: a DARP column names stations by data index and riders by their index in the
 scenario's request order, both independent of the candidate set (`DARPRouteMap`), and under (A3) a station's side for

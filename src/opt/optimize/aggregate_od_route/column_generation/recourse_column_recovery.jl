@@ -3,8 +3,8 @@
 `AggregateODRouteMap`; owner 2026-12-03; the hooks in `opt/solvers/cg/hooks.jl`). The first stage is a station set:
 one block of the master LP's y, repaired so that every demand group keeps a station pair inside it (Joint LAR has no
 unserved slack: a set leaving a group without a pair has no feasible recourse). Its recourse is Joint LAR with the
-candidates restricted to the set and k = |set|, the same formulation object, solved by the step's fixed-set
-`CGSolver`; the ExplorationCG arm `hybrid_lp`'s `price_set` and `repair_set` (main repo
+candidates restricted to the set and k = |set|, the same formulation object, solved by the fixed-set `CGSolver`
+of `RecourseColumnRecovery`; the ExplorationCG arm `hybrid_lp`'s `price_set` and `repair_set` (main repo
 `experiments/2026-11-13_exploration_cg`). LAR (`AggregateODRouteBaseFormulation`) refuses the setting.
 """
 

@@ -78,8 +78,8 @@ mutable struct CGLoopState
     # warned about once and the rest are silent -- for both callbacks, which is why the flag
     # is shared.
     callback_failed::Bool
-    # Recourse column recovery (`CGSolver.recourse_column_recovery`, `RecourseColumnRecovery`): one row per step,
-    # the first stages already solved (=> their value), the step's wall seconds and the columns it got into the
+    # Recourse column recovery (`CGSolver.recourse_column_recovery`, `RecourseColumnRecovery`): one row per run,
+    # the first stages already solved (=> their value), its wall seconds and the columns it got into the
     # master, and the best fixed-first-stage solution so far (its value, first stage and station ids, the
     # formulation's record of its solution for the recovery start, and the iteration that found it).
     recourse_log::Vector{NamedTuple}

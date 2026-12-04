@@ -180,7 +180,7 @@ solve (`0.0` when recovery is off), so the two can be reported separately even t
 
 ## Recourse column recovery (`recourse_column_recovery`, owner 2026-12-03)
 
-`recourse_column_recovery = RecourseColumnRecovery(fixed_solver; every)` adds one step after
+`recourse_column_recovery = RecourseColumnRecovery(fixed_solver; every)` runs after
 every `every`-th iteration (and after the one that ends the loop, budget permitting): round
 the master LP's first stage to one integer first stage (one block, see
 [`RecourseColumnRecovery`](@ref)), solve the recourse with it fixed (`fixed_solver`, its own
@@ -190,7 +190,7 @@ solve (the LP whose duals that iteration prices), the solve runs after the itera
 pricing. A first stage already solved is skipped. The best solve is kept and becomes the start of the integer
 recovery MIP, so the recovery ends no worse than it when its MIP accepts the start. Its
 cost counts against `total_time_limit_sec` (the fixed solver's own total budget is clamped
-to what is left). Each step logs one timestamped line (unless `config.silent`) and a row of
+to what is left). Each run logs one timestamped line (unless `config.silent`) and a row of
 `metadata["cg_recourse_column_recovery_log"]`; the best solve is
 `cg_recourse_column_recovery_best_value` / `_best_station_ids` / `_best_iteration`. It does not
 change what certifies: columns from a fixed first stage are columns of the full universe,

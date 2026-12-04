@@ -112,7 +112,7 @@ function _cg_build_metadata(
         # integer recovery shares this Dict and adds its `mip_columns_*` counts after this point.
         "cg_vehicle_capacity" => get(JuMP.object_dictionary(m), :joint_vehicle_capacity, nothing),
         "cg_split_stats" => get(JuMP.object_dictionary(m), :joint_split_stats, nothing),
-        # Recourse column recovery (`CGSolver.recourse_column_recovery`, owner 2026-12-03): one row per step
+        # Recourse column recovery (`CGSolver.recourse_column_recovery`, owner 2026-12-03): one row per run
         # (iteration, outcome solved / repeat / no_first_stage, station_ids, value, lp, converged, stop,
         # columns_generated, columns_accepted, sec, best_value, best_iteration), the fixed-first-stage solves, their
         # wall seconds and the columns they got into the master, and the best solution: its value (an upper bound,
