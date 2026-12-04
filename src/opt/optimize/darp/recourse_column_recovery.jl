@@ -13,6 +13,17 @@ a rider depends on walks only. `add_darp_route_columns!` de-duplicates them agai
 
 recourse_column_recovery_check(build_result::BuildResult, mapping::DARPRouteMap, m::JuMP.Model, rcr) = nothing
 
+"""
+On by default (owner 2026-12-03, `CGSolver(recourse_column_recovery = true)`): the A/B's settings
+(`default_recourse_column_recovery`) when the solve recovers an integer solution (the added columns serve the
+integer recovery; they leave a certified LP as it is) and the station set is free: more candidates than k. A fixed
+set (`darp_station_set_recourse`: candidates = the set, k = |set|) rounds to itself, so it runs without.
+"""
+function recourse_column_recovery_default(build_result::BuildResult, mapping::DARPRouteMap, m::JuMP.Model, solver)
+    free = length(mapping.candidate_indices) > (m[:darp_problem]::StationSelectionProblem).k
+    return solver.recover_integer_solution && free ? default_recourse_column_recovery(solver) : nothing
+end
+
 function recourse_column_recovery_first_stage(build_result::BuildResult, mapping::DARPRouteMap, m::JuMP.Model)
     k = (m[:darp_problem]::StationSelectionProblem).k
     set = _recourse_station_block(value.(m[:y]), k)

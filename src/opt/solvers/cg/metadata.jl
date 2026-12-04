@@ -117,9 +117,9 @@ function _cg_build_metadata(
         # columns_generated, columns_accepted, sec, best_value, best_iteration), the fixed-first-stage solves, their
         # wall seconds and the columns they got into the master, and the best solution: its value (an upper bound,
         # the integer recovery's start), stations and the iteration that found it.
-        "cg_recourse_column_recovery" => !isnothing(solver.recourse_column_recovery),
+        "cg_recourse_column_recovery" => solver.recourse_column_recovery isa RecourseColumnRecovery,
         "cg_recourse_column_recovery_every" =>
-            isnothing(solver.recourse_column_recovery) ? 0 : solver.recourse_column_recovery.every,
+            solver.recourse_column_recovery isa RecourseColumnRecovery ? solver.recourse_column_recovery.every : 0,
         "cg_recourse_column_recovery_log" => st.recourse_log,
         "cg_recourse_column_recovery_solves" => length(st.recourse_solved),
         "cg_recourse_column_recovery_sec" => st.recourse_sec,

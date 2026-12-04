@@ -78,8 +78,11 @@ end
 
 function optimize_model(build_result::BuildResult, solver::CGSolver)::OptResult
     m = build_result.model
-    _apply_solver_config!(m, solver.config)
     mapping = build_result.mapping
+    # recourse_column_recovery = true (the default): this formulation's default, or off
+    solver.recourse_column_recovery === true && (solver = _cg_with_recourse_column_recovery(solver,
+        recourse_column_recovery_default(build_result, mapping, m, solver)))
+    _apply_solver_config!(m, solver.config)
 
     start_time = time()
     st = _cg_init_loop_state!(build_result, mapping, m, solver, start_time)
@@ -656,6 +659,15 @@ end
 """Station ids of a first stage given as station indices (both StationSelection maps carry `array_idx_to_station_id`)."""
 _recourse_first_stage_ids(mapping, first_stage::AbstractVector{<:Integer}) =
     hasproperty(mapping, :array_idx_to_station_id) ? mapping.array_idx_to_station_id[first_stage] : collect(first_stage)
+
+"""The same `CGSolver` with `recourse_column_recovery = rcr` (`nothing`: off)."""
+_cg_with_recourse_column_recovery(s::CGSolver, rcr) = CGSolver(;
+    config=s.config, pricing=s.pricing, max_iterations=s.max_iterations, reduced_cost_tol=s.reduced_cost_tol,
+    pricing_time_limit_sec=s.pricing_time_limit_sec,
+    certifying_pricing_time_limit_sec=s.certifying_pricing_time_limit_sec, total_time_limit_sec=s.total_time_limit_sec,
+    parallel_scenario_pricing=s.parallel_scenario_pricing, initial_columns=s.initial_columns,
+    recover_integer_solution=s.recover_integer_solution, iteration_callback=s.iteration_callback,
+    dual_callback=s.dual_callback, recourse_column_recovery=rcr)
 
 """
 The same `CGSolver` with `total_time_limit_sec = limit` (recourse column recovery's clamp to the main solve's budget).

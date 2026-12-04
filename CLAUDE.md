@@ -169,6 +169,15 @@ is unchanged. Metadata `cg_recourse_column_recovery_*` (a log row per run, best 
 `src/opt/optimize/darp/recourse_column_recovery.jl` and
 `src/opt/optimize/aggregate_od_route/column_generation/recourse_column_recovery.jl`; test
 `test/opt/test_recourse_column_recovery.jl`. It was ExplorationCG's `hybrid_lp` arm.
+**On by default for the DARP formulations** (owner 2026-12-03: "it is very helpful"): `recourse_column_recovery = true`
+(the default) resolves per formulation when the solve starts (hook `recourse_column_recovery_default`). The DARP
+formulations take `default_recourse_column_recovery(solver)` when the solve recovers an integer solution and the set is
+free (more candidates than k; `darp_station_set_recourse` runs without): the A/B's settings (main repo
+`experiments/2026-12-03_recourse_column_recovery_ab`), every 20th iteration, each fixed-set solve at most 1800 s of
+column generation and 600 s of integer recovery (each also at most the main solve's), silent. Joint LAR and the rest
+run without it unless given a `RecourseColumnRecovery`. `false` / `nothing` turns it off. The fixed-set solves'
+recovery MIPs do not count against `total_time_limit_sec`: one can overrun it by up to 600 s, so leave room in the
+job's time limit.
 
 **Pricers are solver settings, not formulation ones**: two runs differing only in the pricer solve the identical
 model. `CGPricingConfig` fields: `mode`, `warm_start_mode`, `compensated_dominance` (default true; CG pricer only),

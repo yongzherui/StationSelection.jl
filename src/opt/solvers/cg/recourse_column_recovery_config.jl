@@ -20,7 +20,7 @@ This was the ExplorationCG arm `hybrid_lp` (main repo `experiments/2026-11-13_ex
 
 - `solver`: the `CGSolver` of each fixed-first-stage solve; `recover_integer_solution` must be on (its integer
   solution is the fixed solve's value and the recovery's start), and it must not have its own
-  `recourse_column_recovery`.
+  `RecourseColumnRecovery` (its default, `true`, is dropped: the fixed-first-stage solve runs without one).
   Its `total_time_limit_sec` is clamped to what is left of the main solve's; its recovery MIP runs under its own
   `config.time_limit_sec`. Joint LAR: its pricer must generate routes of the same model as the main solver's
   (`:exact_no_anticipation` with the same `first_boarding`, `first_stop_walk_limit` and `vehicle_capacity`, or
@@ -43,9 +43,39 @@ struct RecourseColumnRecovery
         solver.recover_integer_solution || throw(ArgumentError(
             "RecourseColumnRecovery: the fixed-first-stage CGSolver needs recover_integer_solution = true (its " *
             "integer solution is the fixed solve's value and the start of the main integer recovery)"))
-        isnothing(solver.recourse_column_recovery) || throw(ArgumentError(
+        solver.recourse_column_recovery isa RecourseColumnRecovery && throw(ArgumentError(
             "RecourseColumnRecovery: the fixed-first-stage CGSolver must not have its own recourse_column_recovery"))
         every >= 1 || throw(ArgumentError("RecourseColumnRecovery: every must be >= 1, got $every"))
-        return new(solver, Int(every))
+        return new(_cg_with_recourse_column_recovery(solver, nothing), Int(every))
     end
+end
+
+export default_recourse_column_recovery
+
+"""
+    default_recourse_column_recovery(solver::CGSolver) -> RecourseColumnRecovery
+
+What `CGSolver(recourse_column_recovery = true)` (the default) gives the DARP formulations (owner 2026-12-03: on by
+default, "it is very helpful"): the settings of the recourse column recovery A/B (main repo
+`experiments/2026-12-03_recourse_column_recovery_ab`). After every 20th iteration (and the last), each fixed-set solve
+by `solver`'s column generation (same pricer and budgets per round) with at most 1800 s of it and at most 600 s of
+integer recovery (`config.time_limit_sec`; each also at most `solver`'s), silent, without callbacks. Its column
+generation counts against `solver`'s `total_time_limit_sec` (clamped to what is left); its integer recovery does not,
+so the loop can run past that budget by one fixed-set recovery (<= 600 s): leave room for it in the job's time limit.
+"""
+function default_recourse_column_recovery(solver)
+    solver isa CGSolver || throw(ArgumentError(
+        "default_recourse_column_recovery: needs a CGSolver, got $(nameof(typeof(solver)))"))
+    c = solver.config
+    fixed = CGSolver(;
+        config=SolverOptions(silent=true, mip_gap=c.mip_gap,
+                             time_limit_sec=min(600.0, something(c.time_limit_sec, Inf)), threads=c.threads,
+                             attributes=c.attributes),
+        pricing=solver.pricing, max_iterations=solver.max_iterations, reduced_cost_tol=solver.reduced_cost_tol,
+        pricing_time_limit_sec=solver.pricing_time_limit_sec,
+        certifying_pricing_time_limit_sec=solver.certifying_pricing_time_limit_sec,
+        total_time_limit_sec=min(1800.0, solver.total_time_limit_sec),
+        parallel_scenario_pricing=solver.parallel_scenario_pricing, recover_integer_solution=true,
+        recourse_column_recovery=nothing)
+    return RecourseColumnRecovery(fixed; every=20)
 end

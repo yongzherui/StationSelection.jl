@@ -159,6 +159,17 @@ function integer_recovery_build(build_result::BuildResult, mapping, m::JuMP.Mode
 end
 
 """
+    recourse_column_recovery_default(build_result, mapping, m, solver::CGSolver)
+        -> Union{Nothing, RecourseColumnRecovery}
+
+What `CGSolver(recourse_column_recovery = true)` (the default, owner 2026-12-03) means for this formulation, resolved
+once when the solve starts (`optimize_model`). The fallback is `nothing` (off): a formulation runs it by default only
+where it is known to help. The DARP formulations: `default_recourse_column_recovery(solver)` when the solve recovers
+an integer solution and the station set is free.
+"""
+recourse_column_recovery_default(build_result::BuildResult, mapping, m::JuMP.Model, solver) = nothing
+
+"""
     recourse_column_recovery_check(build_result, mapping, m, rcr::RecourseColumnRecovery)
     recourse_column_recovery_first_stage(build_result, mapping, m) -> Union{Nothing, Vector{Int}}
     recourse_column_recovery_solve(build_result, mapping, m, first_stage, solver::CGSolver)
