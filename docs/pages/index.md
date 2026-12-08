@@ -48,10 +48,6 @@ on it is used:
 
 This site documents the *code*. Two other places carry things it deliberately does not:
 
-- `CLAUDE.md` at the package root is the orientation map — what is live, what pairs with
-  what, and what was removed.
-- `notes/` holds the dated experimental record. **Every measured number belongs there**,
-  with the instance, seed and job it came from. A docstring that needs a measurement cites
-  the note rather than restating it, so there is one copy to keep true.
+- This package is superseded by DARPFacilityLocation.jl (see `CLAUDE.md` at the package root).
 
 {{autodocs opt/optimize/run_opt.jl opt/abstract.jl}}
